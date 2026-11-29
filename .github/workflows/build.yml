@@ -50,6 +50,9 @@ jobs:
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Prepare bundled ffmpeg (Windows)
+        run: pnpm ffmpeg:prepare
+
       - name: Build Viewer
         shell: bash
         run: |
