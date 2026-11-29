@@ -28,3 +28,6 @@ release/
 
 # provided media test material (personal, do not publish)
 test-sucai/
+# bundled ffmpeg binary (downloaded by script/prepare-ffmpeg.mjs)
+apps/studio/src-tauri/resources/ffmpeg.exe
+apps/studio/src-tauri/resources/ffmpeg

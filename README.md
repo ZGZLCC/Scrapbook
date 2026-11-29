@@ -76,7 +76,7 @@ Studio 侧栏「制作礼品包」可以把当前数据库、阅读器和图标�
 
 **Scrapbook（阅读器）**
 
-- 首页：整屏照片开屏，按设置的间隔**顺序轮播 / 随机轮播**，切换是淡入 + 轻微缩放（默认 8 秒）
+- 首页：整屏照片开屏，按设置的间隔**顺序轮播 / 随机轮播**，切换是淡入淡出（时长可设，默认 1.2 秒）
 - 相册墙：固定 3 列、封面按原图比例显示不同高度，瀑布流卡片、分页、键盘 ← → 翻页
 - 相册页：居中阅读栏，文字与照片组交替；`#` 标题、`:::collage`、`!!折叠!!`、`==彩虹==`、`::quote`
 - 灯箱：缩放、拖拽、左右键、循环、计数
@@ -95,15 +95,12 @@ Studio 侧栏「制作礼品包」可以把当前数据库、阅读器和图标�
 - 导入 JPG / PNG / WebP / HEIC / AVIF 图片，以及 MP4 / MOV / WebM / MKV、MP3 / M4A / WAV / FLAC 等音视频；默认压缩，可选保留原文件
 - **礼品模式**：把阅读器、当前数据库和图标打包成 Windows exe 或 macOS zip；对方直接打开，不需要再装阅读器
 
-**媒体导入需要 ffmpeg**
+**ffmpeg**
 
-HEIC / AVIF / 视频 / 音频都会调用系统 `ffmpeg`（默认压缩、抽封面、转 AAC）。Windows 装一个：
-
-```powershell
-winget install Gyan.FFmpeg
-```
-
-macOS：`brew install ffmpeg`。Studio 里如果找不到，会明确报错；普通 JPG / PNG / WebP 不依赖 ffmpeg。
+- **Windows Studio 安装包已内置 ffmpeg**（约 98 MB，位于安装目录的 `resources/ffmpeg.exe`），HEIC/AVIF/视频/音频开箱即用，不需要另装。
+- macOS 版目前调用系统 ffmpeg：`brew install ffmpeg`；后续 CI 可以把 macOS 版也内置。
+- 源码构建：`pnpm app:build:studio` 会先运行 `pnpm ffmpeg:prepare`，优先复制 PATH 里的 `ffmpeg.exe`，没有就下载 Gyan essentials build 到 `apps/studio/src-tauri/resources/`（该二进制不进 git）。
+- 随包附带的 `ffmpeg-LICENSE.txt` / `ffmpeg-README.txt` 在 `resources/` 里。
 
 **暂时没做的**
 

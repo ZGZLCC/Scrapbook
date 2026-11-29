@@ -92,6 +92,25 @@
         <input class="momo-field" type="number" min="3" max="120" step="1" bind:value={draft.hero.intervalSecs} />
       </label>
       <label class="field">
+        <span class="momo-label">切换动画</span>
+        <select class="momo-field" bind:value={draft.hero.transition}>
+          <option value="fade">淡入淡出</option>
+          <option value="none">直接切换</option>
+        </select>
+      </label>
+      <label class="field">
+        <span class="momo-label">淡入淡出时长（秒）</span>
+        <input
+          class="momo-field"
+          type="number"
+          min="0.1"
+          max="3"
+          step="0.1"
+          bind:value={draft.hero.fadeSecs}
+          disabled={draft.hero.transition === 'none'}
+        />
+      </label>
+      <label class="field">
         <span class="momo-label">固定照片</span>
         <select
           class="momo-field"

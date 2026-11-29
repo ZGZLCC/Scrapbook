@@ -35,6 +35,11 @@
   const title = $derived(settings.hero.title || settings.title);
   const subtitle = $derived(settings.hero.subtitle || settings.subtitle);
   const randomMode = $derived(settings.hero.mode === 'random');
+  const fadeSecs = $derived(
+    settings.hero.transition === 'none'
+      ? 0
+      : Math.min(3, Math.max(0.1, Number(settings.hero.fadeSecs) || 1.2)),
+  );
 
   function nextIndex(): number {
     if (pool.length <= 1) return 0;
@@ -156,7 +161,7 @@
 
 <div
   class="hero-layer"
-  style={`--hero-mask:${settings.hero.mask};background-color:${current?.color ?? '#1b1b1d'}`}
+  style={`--hero-mask:${settings.hero.mask};--hero-fade:${fadeSecs}s;background-color:${current?.color ?? '#1b1b1d'}`}
   aria-hidden="true"
 >
   {#if back >= 0 && pool[back]}
@@ -188,7 +193,7 @@
   <div class="hero-shade"></div>
 </div>
 
-<section class="hero" bind:this={heroEl}>
+<section class="hero" bind:this={heroEl} style={`--hero-fade:${fadeSecs}s`}>
   <div class="hero-copy">
     <h1>{title}</h1>
     {#if subtitle}<p>{subtitle}</p>{/if}

@@ -14,15 +14,18 @@ use image::DynamicImage;
 use crate::images::{default_audio_poster, media_from_poster, ProcessOptions, ProcessedImage};
 
 fn ffmpeg() -> String {
-    std::env::var("SCRAPBOOK_FFMPEG").unwrap_or_else(|_| "ffmpeg".to_string())
+    if let Ok(value) = std::env::var("SCRAPBOOK_FFMPEG") {
+        return value;
+    }
+    for candidate in ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg"] {
+        if Path::new(candidate).is_file() {
+            return candidate.to_string();
+        }
+    }
+    "ffmpeg".to_string()
 }
 
-fn ffprobe() -> String {
-    std::env::var("SCRAPBOOK_FFPROBE").unwrap_or_else(|_| "ffprobe".to_string())
-}
-
-fn temp_path(extension: &str) -> PathBuf {
-    let stamp = SystemTime::now()
+fn temp_path(extension: &str) -> PathBuf {    let stamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|value| value.as_millis())
         .unwrap_or(0);
@@ -35,7 +38,7 @@ fn temp_path(extension: &str) -> PathBuf {
 fn run(mut command: Command, label: &str) -> Result<Vec<u8>> {
     let output = command
         .output()
-        .with_context(|| format!("无法启动 {label}（确认 ffmpeg 在 PATH 里）"))?;
+        .with_context(|| format!("无法启动 {label}（内置 ffmpeg 丢失，或系统 PATH 里没有 ffmpeg）"))?;
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         bail!("{label} 失败：{}", stderr.trim());
@@ -92,25 +95,25 @@ fn poster_frame(path: &Path) -> Result<DynamicImage> {
 }
 
 fn probe_duration(path: &Path) -> Option<f64> {
-    let output = Command::new(ffprobe())
-        .args([
-            "-v",
-            "error",
-            "-show_entries",
-            "format=duration",
-            "-of",
-            "default=nw=1:nk=1",
-        ])
+    let output = Command::new(ffmpeg())
+        .args(["-hide_banner", "-i"])
         .arg(path)
         .output()
         .ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    String::from_utf8_lossy(&output.stdout)
-        .trim()
-        .parse::<f64>()
-        .ok()
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    parse_duration(&stderr)
+}
+
+fn parse_duration(text: &str) -> Option<f64> {
+    let marker = text.find("Duration: ")? + "Duration: ".len();
+    let rest = &text[marker..];
+    let end = rest.find(',')?;
+    let stamp = rest[..end].trim();
+    let mut parts = stamp.split(':');
+    let hours: f64 = parts.next()?.parse().ok()?;
+    let minutes: f64 = parts.next()?.parse().ok()?;
+    let seconds: f64 = parts.next()?.parse().ok()?;
+    Some(hours * 3600.0 + minutes * 60.0 + seconds)
 }
 
 pub fn process_video(path: &Path, options: &ProcessOptions) -> Result<ProcessedImage> {
@@ -241,5 +244,17 @@ fn mime_for_extension(path: &Path) -> &'static str {
         "flac" => "audio/flac",
         "ogg" | "opus" => "audio/ogg",
         _ => "application/octet-stream",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_duration_from_ffmpeg_banner() {
+        let stderr = "Input #0, mov, from 'x.mp4':\n  Duration: 00:01:02.50, start: 0.000000, bitrate: 100 kb/s";
+        let duration = parse_duration(stderr).unwrap();
+        assert!((duration - 62.5).abs() < 0.001);
     }
 }

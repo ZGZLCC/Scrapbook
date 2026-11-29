@@ -74,6 +74,38 @@ fn with_session<T>(
     act(session)
 }
 
+/// Windows 安装包里内置 ffmpeg.exe；开发时用 src-tauri/resources。
+fn prepare_media_tools(app: &AppHandle) {
+    if std::env::var_os("SCRAPBOOK_FFMPEG").is_some() {
+        return;
+    }
+    let mut candidates = Vec::new();
+    if let Ok(resource) = app.path().resource_dir() {
+        candidates.push(resource.join("ffmpeg.exe"));
+        candidates.push(resource.join("resources").join("ffmpeg.exe"));
+        candidates.push(resource.join("ffmpeg"));
+        candidates.push(resource.join("resources").join("ffmpeg"));
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            candidates.push(dir.join("ffmpeg.exe"));
+            candidates.push(dir.join("resources").join("ffmpeg.exe"));
+            candidates.push(dir.join("ffmpeg"));
+        }
+    }
+    #[cfg(debug_assertions)]
+    {
+        candidates.push(
+            PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("resources")
+                .join("ffmpeg.exe"),
+        );
+    }
+    if let Some(path) = candidates.into_iter().find(|path| path.is_file()) {
+        std::env::set_var("SCRAPBOOK_FFMPEG", path);
+    }
+}
+
 #[tauri::command]
 fn startup_info(app: AppHandle) -> StartupInfo {
     StartupInfo {
@@ -507,6 +539,10 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(StudioState::default())
+        .setup(|app| {
+            prepare_media_tools(app.handle());
+            Ok(())
+        })
         .register_uri_scheme_protocol("sb", |ctx, request| {
             handle_protocol(ctx.app_handle(), request)
         })

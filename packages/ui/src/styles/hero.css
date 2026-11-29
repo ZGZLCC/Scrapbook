@@ -26,29 +26,30 @@ html:has(.hero) {
   height: 100%;
   object-fit: cover;
   opacity: 0;
-  transform: scale(1.045);
-  transition:
-    opacity 1.45s cubic-bezier(0.22, 1, 0.36, 1),
-    filter 1.45s cubic-bezier(0.22, 1, 0.36, 1),
-    transform 10s linear;
-  will-change: opacity, transform;
+  transition-property: opacity;
+  transition-duration: var(--hero-fade, 1.2s);
+  transition-timing-function: linear;
+  will-change: opacity;
 }
 
 .hero-photo.is-front {
   opacity: 0;
   z-index: 1;
-  filter: blur(5px);
-  transform: scale(1.085);
 }
 
 .hero-photo.is-front.is-visible {
   opacity: 1;
-  filter: blur(0);
 }
 
 .hero-photo.is-back {
   opacity: 1;
   z-index: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-photo {
+    transition: none;
+  }
 }
 
 .hero-shade {

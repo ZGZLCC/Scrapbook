@@ -10,6 +10,9 @@ export interface HeroSettings {
   /** carousel = 顺序轮播；random = 随机轮播；fixed = 固定一张 */
   mode: 'carousel' | 'random' | 'fixed' | string;
   intervalSecs: number;
+  /** fade = 淡入淡出；none = 直接切换 */
+  transition: 'fade' | 'none' | string;
+  fadeSecs: number;
   fixedHash: string | null;
 }
 

@@ -47,10 +47,14 @@ pub struct HeroSettings {
     pub subtitle: String,
     /// 照片上压的黑色蒙版浓度 0-1
     pub mask: f64,
-    /// carousel = 定时轮播；fixed = 固定一张
+    /// carousel = 定时轮播；random = 随机轮播；fixed = 固定一张
     pub mode: String,
     /// 轮播间隔（秒）
     pub interval_secs: u32,
+    /// fade = 淡入淡出；none = 直接切换
+    pub transition: String,
+    /// 淡入淡出时长（秒）
+    pub fade_secs: f64,
     /// fixed 模式用的照片 hash；为空时用第一张首页照片
     pub fixed_hash: Option<String>,
 }
@@ -64,6 +68,8 @@ impl Default for HeroSettings {
             mask: 0.45,
             mode: "carousel".into(),
             interval_secs: 8,
+            transition: "fade".into(),
+            fade_secs: 1.2,
             fixed_hash: None,
         }
     }
