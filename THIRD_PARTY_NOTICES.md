@@ -23,7 +23,7 @@ Scrapbook 的代码以 MIT 发布。它依赖以下开源项目（大致按用�
 | [zip](https://github.com/zip-rs/zip2) | macOS 礼品 zip | MIT |
 | [plist](https://github.com/ebarnard/rust-plist) | 修改 macOS Info.plist | MIT |
 
-外部工具：[ffmpeg](https://ffmpeg.org/)（GPL/LGPL，视构建而定）。Windows Studio 安装包内置 Gyan essentials build，许可证和构建说明随包放在 `resources/ffmpeg-LICENSE.txt`、`resources/ffmpeg-README.txt`；macOS 版调用系统 ffmpeg。
+外部工具：[ffmpeg](https://ffmpeg.org/)（GPL/LGPL，视构建而定）。Windows Studio 安装包内置 Gyan essentials build；macOS Studio 内置 `ffmpeg-static` b6.1.1（arm64 + x64 经 `lipo` 合成 universal）。许可证随包放在 `resources/ffmpeg-LICENSE.txt`，Windows 另附 `ffmpeg-README.txt`。
 
 ## 字体
 

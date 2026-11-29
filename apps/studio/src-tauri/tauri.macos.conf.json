@@ -1,0 +1,8 @@
+{
+  "bundle": {
+    "resources": [
+      "resources/ffmpeg",
+      "resources/ffmpeg-LICENSE.txt"
+    ]
+  }
+}

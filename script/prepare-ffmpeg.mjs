@@ -1,21 +1,68 @@
-// 准备 Studio 内置的 ffmpeg（仅 Windows 安装包使用）。
-// 优先从系统 PATH 复制；没有就下载 Gyan 的 essentials build。
-// macOS 暂不打包，Studio 回退到系统 ffmpeg（brew install ffmpeg）。
+// 准备 Studio 内置的 ffmpeg。
+// Windows：复制 PATH 里的 ffmpeg.exe，或下载 BtbN/Gyan 构建。
+// macOS：从 ffmpeg-static 下载 arm64 + x64，lipo 合成 universal 二进制。
 
 import { execFileSync } from 'node:child_process';
-import { createWriteStream, existsSync, mkdirSync, readdirSync, statSync, copyFileSync } from 'node:fs';
+import {
+  chmodSync,
+  copyFileSync,
+  createWriteStream,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gunzipSync } from 'node:zlib';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const resources = path.join(root, 'apps', 'studio', 'src-tauri', 'resources');
-const destination = path.join(resources, 'ffmpeg.exe');
 
-if (process.platform !== 'win32') {
-  console.log('[ffmpeg] 非 Windows，跳过内置 ffmpeg（使用系统 ffmpeg）。');
+if (process.platform === 'darwin') {
+  const destination = path.join(resources, 'ffmpeg');
+  if (existsSync(destination)) {
+    console.log(`[ffmpeg] 已存在：${destination}`);
+    process.exit(0);
+  }
+  mkdirSync(resources, { recursive: true });
+  const release = 'b6.1.1';
+  const base = `https://github.com/eugeneware/ffmpeg-static/releases/download/${release}`;
+  const cache = path.join(tmpdir(), `scrapbook-ffmpeg-mac-${process.pid}-${Date.now()}`);
+  mkdirSync(cache, { recursive: true });
+
+  const grab = async (arch) => {
+    const url = `${base}/ffmpeg-darwin-${arch}.gz`;
+    console.log(`[ffmpeg] 下载 ${arch}`);
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`下载失败：HTTP ${response.status} ${url}`);
+    const compressed = Buffer.from(await response.arrayBuffer());
+    const binary = gunzipSync(compressed);
+    const output = path.join(cache, `ffmpeg-${arch}`);
+    writeFileSync(output, binary);
+    chmodSync(output, 0o755);
+    return output;
+  };
+
+  const arm64 = await grab('arm64');
+  const x64 = await grab('x64');
+  execFileSync('lipo', ['-create', arm64, x64, '-output', destination]);
+  chmodSync(destination, 0o755);
+  console.log(execFileSync('lipo', ['-info', destination], { encoding: 'utf8' }).trim());
+  rmSync(cache, { recursive: true, force: true });
+  console.log(`[ffmpeg] 已生成 universal 二进制：${destination}`);
   process.exit(0);
 }
+
+if (process.platform !== 'win32') {
+  console.log('[ffmpeg] 非 Windows / macOS，跳过内置 ffmpeg（使用系统 ffmpeg）。');
+  process.exit(0);
+}
+
+const destination = path.join(resources, 'ffmpeg.exe');
 
 if (existsSync(destination)) {
   console.log(`[ffmpeg] 已存在：${destination}`);

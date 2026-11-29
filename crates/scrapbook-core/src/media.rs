@@ -46,7 +46,7 @@ fn run(mut command: Command, label: &str) -> Result<Vec<u8>> {
     Ok(output.stdout)
 }
 
-/// 用 ffmpeg 把 HEIC/AVIF 解成 PNG 字节。
+/// 用 ffmpeg 把 HEIC/AVIF 解成 PNG 字节；macOS 上 ffmpeg 缺 HEIC 时退回 sips。
 pub fn decode_image(path: &Path) -> Result<Vec<u8>> {
     let mut command = Command::new(ffmpeg());
     command
@@ -61,11 +61,43 @@ pub fn decode_image(path: &Path) -> Result<Vec<u8>> {
             "png",
             "pipe:1",
         ]);
-    let output = run(command, "ffmpeg 解码 HEIC/AVIF")?;
-    if output.is_empty() {
-        bail!("ffmpeg 没有解出图片（HEIC/AVIF 支持可能缺失）");
+    let ffmpeg_result = run(command, "ffmpeg 解码 HEIC/AVIF");
+    if let Ok(output) = &ffmpeg_result {
+        if !output.is_empty() {
+            return Ok(output.clone());
+        }
     }
-    Ok(output)
+
+    #[cfg(target_os = "macos")]
+    {
+        if let Ok(output) = sips_decode(path) {
+            return Ok(output);
+        }
+    }
+
+    match ffmpeg_result {
+        Ok(_) => bail!("ffmpeg 没有解出图片（HEIC/AVIF 支持可能缺失）"),
+        Err(error) => Err(error),
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn sips_decode(path: &Path) -> Result<Vec<u8>> {
+    let output = temp_path("png");
+    let status = Command::new("sips")
+        .args(["-s", "format", "png"])
+        .arg(path)
+        .arg("--out")
+        .arg(&output)
+        .output()
+        .with_context(|| "无法启动 sips")?;
+    let result = if status.status.success() && output.is_file() {
+        fs::read(&output).with_context(|| "读取 sips 输出失败")
+    } else {
+        bail!("sips 解码失败")
+    };
+    let _ = fs::remove_file(&output);
+    result
 }
 
 fn poster_frame(path: &Path) -> Result<DynamicImage> {

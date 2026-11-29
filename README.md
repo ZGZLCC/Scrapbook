@@ -97,10 +97,11 @@ Studio 侧栏「制作礼品包」可以把当前数据库、阅读器和图标�
 
 **ffmpeg**
 
-- **Windows Studio 安装包已内置 ffmpeg**（约 98 MB，位于安装目录的 `resources/ffmpeg.exe`），HEIC/AVIF/视频/音频开箱即用，不需要另装。
-- macOS 版目前调用系统 ffmpeg：`brew install ffmpeg`；后续 CI 可以把 macOS 版也内置。
-- 源码构建：`pnpm app:build:studio` 会先运行 `pnpm ffmpeg:prepare`，优先复制 PATH 里的 `ffmpeg.exe`，没有就下载 Gyan essentials build 到 `apps/studio/src-tauri/resources/`（该二进制不进 git）。
-- 随包附带的 `ffmpeg-LICENSE.txt` / `ffmpeg-README.txt` 在 `resources/` 里。
+- **Windows Studio 安装包已内置 ffmpeg**（约 98 MB，位于安装目录的 `resources/ffmpeg.exe`）。
+- **macOS Studio 也已经内置**：CI 会下载 arm64 + x64 两份 ffmpeg-static，`lipo` 合成 universal 二进制放进 `resources/ffmpeg`。Intel 和 Apple Silicon 都不需要另装。
+- 源码构建：`pnpm app:build:studio` 会先运行 `pnpm ffmpeg:prepare`；Windows 优先复制 PATH 里的 `ffmpeg.exe`，macOS 下载并 `lipo` 合成。二进制不进 git。
+- macOS 上如果内置 ffmpeg 不带 HEIC 解码，会自动退回系统 `sips` 解 HEIC/AVIF。
+- 随包附带的 `ffmpeg-LICENSE.txt`（Windows 还包括 `ffmpeg-README.txt`）在 `resources/` 里。
 
 **暂时没做的**
 
