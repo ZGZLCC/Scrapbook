@@ -25,6 +25,7 @@
   let recent = $state<RecentDatabase[]>([]);
   let page = $state(1);
   let menuOpen = $state(false);
+  let gift = $state(false);
   let error = $state('');
   let busy = $state(false);
   let returnScroll = 0;
@@ -46,12 +47,12 @@
     return path.split(/[\\/]/).pop() || path;
   }
 
-  async function openDatabase(path: string) {
+  async function openDatabase(path: string, isGift = false) {
     if (!path) return;
     busy = true;
     error = '';
     try {
-      const nextInfo = await api.openDatabase(path);
+      const nextInfo = await api.openDatabase(path, isGift);
       const [nextSettings, nextAlbums, nextHome] = await Promise.all([
         api.settings(),
         api.albums(),
@@ -65,20 +66,28 @@
       detail = null;
       mode = 'home';
       menuOpen = false;
-      recent = [
-        {
-          path: nextInfo.path,
-          title: nextInfo.title,
-          subtitle: nextInfo.subtitle,
-          openedAt: new Date().toISOString(),
-        },
-        ...recent.filter((item) => item.path !== nextInfo.path),
-      ].slice(0, 12);
+      gift = isGift;
+      if (isGift) {
+        recent = [];
+      } else {
+        recent = [
+          {
+            path: nextInfo.path,
+            title: nextInfo.title,
+            subtitle: nextInfo.subtitle,
+            openedAt: new Date().toISOString(),
+          },
+          ...recent.filter((item) => item.path !== nextInfo.path),
+        ].slice(0, 12);
+      }
       await tick();
       window.scrollTo({ top: 0, behavior: 'auto' });
     } catch (cause) {
       error = String(cause);
-      if (!info) mode = 'welcome';
+      if (!info) {
+        gift = false;
+        mode = 'welcome';
+      }
     } finally {
       busy = false;
     }
@@ -151,6 +160,7 @@
     detail = null;
     page = 1;
     mode = 'welcome';
+    gift = false;
     menuOpen = false;
   }
 
@@ -167,11 +177,15 @@
         const startup = await api.startup();
         if (!alive) return;
         recent = startup.recent;
-        const candidate = startup.path || startup.recent[0]?.path || '';
-        if (candidate) {
-          await openDatabase(candidate);
+        if (startup.gift && startup.path) {
+          await openDatabase(startup.path, true);
         } else {
-          mode = 'welcome';
+          const candidate = startup.path || startup.recent[0]?.path || '';
+          if (candidate) {
+            await openDatabase(candidate);
+          } else {
+            mode = 'welcome';
+          }
         }
       } catch (cause) {
         error = String(cause);
@@ -182,6 +196,15 @@
         unlisteners.push(
           await listen<string>('open-database', (event) => {
             void openDatabase(event.payload);
+          }),
+        );
+      } catch {}
+
+      try {
+        unlisteners.push(
+          await listen<string>('open-gift', (event) => {
+            gift = true;
+            void openDatabase(event.payload, true);
           }),
         );
       } catch {}
@@ -209,6 +232,7 @@
 <div class="site-root">
   {#if mode === 'home' || mode === 'album'}
     <Header {title} {subtitle} onHome={goHome}>
+      {#if !gift}
       <div class="db-menu-wrap">
         <button
           class="header-btn"
@@ -250,6 +274,7 @@
           </div>
         {/if}
       </div>
+      {/if}
     </Header>
   {/if}
 

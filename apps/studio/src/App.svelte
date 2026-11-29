@@ -241,6 +241,31 @@
     }
   }
 
+  async function createGift() {
+    if (!info) return;
+    if (dirty) {
+      if (!window.confirm('先保存当前修改再制作礼品？')) return;
+      await saveCurrent();
+    }
+    const base = (settings?.title || info.title || 'Scrapbook')
+      .replace(/[\\/:*?"<>|]/g, '-')
+      .trim();
+    const path = await saveDialog({
+      defaultPath: `${base || 'Scrapbook'} 礼品.exe`,
+      filters: [{ name: 'Windows 应用', extensions: ['exe'] }],
+    });
+    if (!path) return;
+    busy = true;
+    try {
+      const result = await api.createGift(path);
+      showToast(`已生成 ${fileName(result.path)}（${formatBytes(result.size)}）`);
+    } catch (cause) {
+      showError(cause);
+    } finally {
+      busy = false;
+    }
+  }
+
   async function revealDatabase() {
     try {
       await api.reveal();
@@ -351,6 +376,7 @@
           <div class="db-size">{info ? formatBytes(info.sizeBytes) : ''}</div>
         </div>
         <button class="momo-btn momo-btn--sm sidebar-btn" type="button" onclick={exportDatabase} disabled={!info}>导出数据库</button>
+        <button class="momo-btn momo-btn--sm sidebar-btn" type="button" onclick={createGift} disabled={!info} title="把阅读器、数据库和封面合成一个 exe">制作礼品 exe</button>
         <button class="momo-btn momo-btn--sm sidebar-btn" type="button" onclick={openDatabaseDialog}>打开数据库</button>
         <button class="momo-btn momo-btn--sm momo-btn--ghost sidebar-btn" type="button" onclick={revealDatabase} disabled={!info}>在文件夹中显示</button>
       </div>

@@ -3,6 +3,7 @@
 //! 两个 Tauri 应用（Studio / Viewer）都只依赖这一层，不在前端重复实现数据库逻辑。
 
 pub mod db;
+pub mod gift;
 pub mod images;
 pub mod models;
 pub mod momo;

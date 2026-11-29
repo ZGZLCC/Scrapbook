@@ -3918,6 +3918,8 @@ dependencies = [
 name = "scrapbook-studio"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
+ "image",
  "rusqlite",
  "scrapbook-core",
  "serde",
@@ -3932,6 +3934,7 @@ dependencies = [
 name = "scrapbook-viewer"
 version = "0.1.0"
 dependencies = [
+ "image",
  "rusqlite",
  "scrapbook-core",
  "serde",

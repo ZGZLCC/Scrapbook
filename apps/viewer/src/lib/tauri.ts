@@ -12,6 +12,7 @@ import type {
 export interface StartupInfo {
   path: string | null;
   recent: RecentDatabase[];
+  gift: boolean;
 }
 
 export const isTauri =
@@ -31,7 +32,8 @@ export function imageUrl(hash: string, size: ImageSize): string {
 
 export const api = {
   startup: () => invoke<StartupInfo>('startup_info'),
-  openDatabase: (path: string) => invoke<ScrapbookInfo>('open_database', { path }),
+  openDatabase: (path: string, gift = false) =>
+    invoke<ScrapbookInfo>('open_database', { path, gift }),
   closeDatabase: () => invoke<void>('close_database'),
   currentDatabase: () => invoke<ScrapbookInfo | null>('current_database'),
   settings: () => invoke<Settings>('settings'),

@@ -140,11 +140,11 @@ fn run_demo(out: PathBuf) -> Result<()> {
     }
     let mut connection = db::create_database(&out)?;
     let mut settings = Settings::default();
-    settings.title = "Scrapbook".into();
-    settings.subtitle = "示例相册".into();
+    settings.title = "示例相册".into();
+    settings.subtitle = "Scrapbook Demo".into();
     settings.description = "公开仓库里的占位示例，照片是脚本生成的渐变图。".into();
-    settings.hero.title = "追光者的相册".into();
-    settings.hero.subtitle = "镜头下的生活".into();
+    settings.hero.title = "示例相册".into();
+    settings.hero.subtitle = "照片由脚本生成".into();
     db::write_settings(&connection, &settings)?;
 
     let options = ProcessOptions::default();

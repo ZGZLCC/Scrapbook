@@ -9,6 +9,7 @@ use tauri::http::{Request, Response};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use scrapbook_core::db as core_db;
+use scrapbook_core::gift;
 use scrapbook_core::models::{
     AlbumDetail, AlbumSummary, HomePhoto, ScrapbookInfo, Settings,
 };
@@ -39,23 +40,88 @@ pub struct RecentDatabase {
 pub struct StartupInfo {
     pub path: Option<String>,
     pub recent: Vec<RecentDatabase>,
+    pub gift: bool,
 }
 
 fn to_err(error: impl std::fmt::Display) -> String {
     format!("{error:#}")
 }
 
+/// 礼品 exe：把内嵌数据库流式解到缓存目录，返回可以直接打开的数据库路径。
+fn prepare_gift(app: &AppHandle) -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    prepare_gift_from(app, &exe)
+}
+
+fn prepare_gift_from(app: &AppHandle, exe: &Path) -> Option<PathBuf> {
+    let info = match gift::inspect_gift(exe) {
+        Ok(Some(info)) => info,
+        Ok(None) => return None,
+        Err(error) => {
+            eprintln!("[gift] 读取礼品失败：{error:#}");
+            return None;
+        }
+    };
+
+    let cache_root = app.path().app_cache_dir().ok()?;
+    let cache_dir = cache_root.join("gifts");
+    fs::create_dir_all(&cache_dir).ok()?;
+    let id: String = info
+        .manifest
+        .id
+        .chars()
+        .filter(|ch| ch.is_ascii_alphanumeric())
+        .take(64)
+        .collect();
+    if id.is_empty() {
+        return None;
+    }
+    let database = cache_dir.join(format!("{id}.scrapbook"));
+    let valid = fs::metadata(&database)
+        .map(|meta| meta.len() == info.database_len)
+        .unwrap_or(false);
+    if !valid {
+        if let Err(error) = gift::copy_gift_database(exe, &info, &database) {
+            eprintln!("[gift] 解出数据库失败：{error:#}");
+            return None;
+        }
+    }
+
+    if !info.icon.is_empty() {
+        if let Ok(icon) = image::load_from_memory(&info.icon) {
+            let rgba = icon.to_rgba8();
+            let (width, height) = rgba.dimensions();
+            let image = tauri::image::Image::new_owned(rgba.into_raw(), width, height);
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.set_icon(image);
+            }
+        }
+    }
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.set_title(&format!("Scrapbook — {}", info.manifest.title));
+    }
+    Some(database)
+}
+
 #[tauri::command]
 fn startup_info(app: AppHandle) -> StartupInfo {
+    let gift_database = prepare_gift(&app);
+    let gift = gift_database.is_some();
+    let path = gift_database
+        .map(|path| path.to_string_lossy().to_string())
+        .or_else(|| find_db_arg(std::env::args()));
+    let recent = if gift { Vec::new() } else { read_recent(&app) };
     StartupInfo {
-        path: find_db_arg(std::env::args()),
-        recent: read_recent(&app),
+        path,
+        recent,
+        gift,
     }
 }
 
 #[tauri::command]
 fn open_database(
     path: String,
+    gift: Option<bool>,
     app: AppHandle,
     state: State<'_, ViewerState>,
 ) -> Result<ScrapbookInfo, String> {
@@ -75,7 +141,9 @@ fn open_database(
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.set_title(&format!("Scrapbook — {}", info.title));
     }
-    remember(&app, &info);
+    if gift != Some(true) {
+        remember(&app, &info);
+    }
     Ok(info)
 }
 
@@ -254,8 +322,14 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
-            if let Some(path) = find_db_arg(argv) {
+            if let Some(path) = find_db_arg(argv.clone()) {
                 let _ = app.emit("open-database", path);
+                return;
+            }
+            if let Some(exe) = argv.first() {
+                if let Some(database) = prepare_gift_from(app, Path::new(exe)) {
+                    let _ = app.emit("open-gift", database.to_string_lossy().to_string());
+                }
             }
         }))
         .manage(ViewerState::default())

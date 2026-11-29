@@ -33,6 +33,12 @@ export interface AddHomePhotosResult {
   errors: string[];
 }
 
+export interface GiftResult {
+  path: string;
+  size: number;
+  viewer: string;
+}
+
 export const isTauri =
   typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
@@ -71,5 +77,7 @@ export const api = {
     invoke<void>('reorder_home_photos', { ids }),
   exportDatabase: (destination: string) =>
     invoke<void>('export_database', { destination }),
+  createGift: (destination: string, viewerPath?: string) =>
+    invoke<GiftResult>('create_gift', { destination, viewerPath }),
   reveal: () => invoke<void>('reveal_database'),
 };
