@@ -21,6 +21,9 @@ export interface PhotoLookup {
   width: number;
   height: number;
   color: string;
+  kind?: string;
+  mime?: string;
+  duration?: number | null;
 }
 
 export type ImageSize = 'thumb' | 'full' | 'preview';
@@ -49,7 +52,33 @@ const esc = (value: string) => md.utils.escapeHtml(value);
 function normalizeRef(value: string): string {
   let next = value.trim();
   while (next.startsWith('./')) next = next.slice(2);
-  return next.replace(/^\/+/, '');
+  next = next.replace(/^\/+/, '');
+  try {
+    next = decodeURIComponent(next);
+  } catch {
+    // 保留原样，交给 resolvePhoto 去报告缺失
+  }
+  return next;
+}
+
+/** markdown-it 的链接解析遇到空格会截断；本地图片/音视频先编码成 <./...>。 */
+function encodeLocalRefs(body: string): string {
+  return body.replace(
+    /!\[([^\]]*)\]\(\s*(<[^>]+>|[^)]+?)\s*\)/g,
+    (match, alt: string, raw: string) => {
+      let target = raw.trim();
+      if (!target || /^(https?:|data:|#|\/)/i.test(target)) return match;
+      if (target.startsWith('<') && target.endsWith('>')) target = target.slice(1, -1);
+      target = target.replace(/^\.\//, '');
+      try {
+        target = decodeURIComponent(target);
+      } catch {
+        // 保留原样
+      }
+      const encoded = target.split('/').map(encodeURIComponent).join('/');
+      return `![${alt}](<./${encoded}>)`;
+    },
+  );
 }
 
 function parseImage(
@@ -78,16 +107,30 @@ function imageFigure(
     return `<span class="missing-photo">照片缺失：${esc(normalizeRef(src))}</span>`;
   }
 
+  const kind = photo?.kind ?? 'image';
   const thumb = photo ? ctx.imageUrl(photo.hash, 'thumb') : src;
   const full = photo ? ctx.imageUrl(photo.hash, 'full') : src;
-  const width = photo ? ` width="${photo.width}" height="${photo.height}"` : '';
-  const color = photo ? ` style="background-color:${esc(photo.color)}"` : '';
-  const preview =
-    photo && ctx.lqip
-      ? ` style="background-image:url(${esc(ctx.imageUrl(photo.hash, 'preview'))});background-size:cover;background-position:center"`
-      : '';
+  const preview = photo && ctx.lqip
+    ? ` style="background-image:url(${esc(ctx.imageUrl(photo.hash, 'preview'))});background-size:cover;background-position:center"`
+    : '';
   const caption = title.trim();
   const dataCaption = caption ? ` data-caption="${esc(caption)}"` : '';
+  const color = photo ? ` style="background-color:${esc(photo.color)}"` : '';
+
+  if (kind === 'video' || kind === 'audio') {
+    const media =
+      kind === 'video'
+        ? `<video controls preload="metadata" playsinline poster="${esc(thumb)}" src="${esc(full)}"${color}></video>`
+        : `<audio controls preload="metadata" src="${esc(full)}"></audio>`;
+    return (
+      `<figure class="body-media body-${kind}"${dataCaption}>` +
+      media +
+      (caption ? `<figcaption>${esc(caption)}</figcaption>` : '') +
+      `</figure>`
+    );
+  }
+
+  const width = photo ? ` width="${photo.width}" height="${photo.height}"` : '';
 
   return (
     `<figure class="body-photo" data-full="${esc(full)}"${dataCaption}${preview}>` +
@@ -223,6 +266,7 @@ function renderCollage(lines: string[], ctx: RenderContext, columns: number): st
       loose.push(line);
       continue;
     }
+    const kind = photo?.kind ?? 'image';
     const thumb = photo ? ctx.imageUrl(photo.hash, 'thumb') : image.src;
     const full = photo ? ctx.imageUrl(photo.hash, 'full') : image.src;
     const ratio = photo ? photo.width / photo.height : 4 / 3;
@@ -231,6 +275,22 @@ function renderCollage(lines: string[], ctx: RenderContext, columns: number): st
       photo && ctx.lqip
         ? `;background-image:url(${esc(ctx.imageUrl(photo.hash, 'preview'))});background-size:cover;background-position:center`
         : '';
+    if (kind === 'video') {
+      items.push(
+        `<figure class="collage-item collage-item--video" style="--ar:${ratio.toFixed(4)}"` +
+          (caption ? ` data-caption="${esc(caption)}"` : '') +
+          `><video controls preload="metadata" playsinline poster="${esc(thumb)}" src="${esc(full)}"></video></figure>`,
+      );
+      continue;
+    }
+    if (kind === 'audio') {
+      items.push(
+        `<figure class="collage-item collage-item--audio"` +
+          (caption ? ` data-caption="${esc(caption)}"` : '') +
+          `><audio controls preload="metadata" src="${esc(full)}"></audio></figure>`,
+      );
+      continue;
+    }
     items.push(
       `<figure class="collage-item" style="--ar:${ratio.toFixed(4)}${preview}" data-full="${esc(full)}"` +
         (caption ? ` data-caption="${esc(caption)}"` : '') +
@@ -277,7 +337,9 @@ function stripDuplicateTitle(body: string, title: string): string {
 }
 
 export function renderBody(body: string, ctx: RenderContext): string {
-  const source = stripDuplicateTitle(body.replace(/\r\n/g, '\n'), ctx.title ?? '');
+  const source = encodeLocalRefs(
+    stripDuplicateTitle(body.replace(/\r\n/g, '\n'), ctx.title ?? ''),
+  );
   const lines = source.split('\n');
   const parts: string[] = [];
   let buffer: string[] = [];

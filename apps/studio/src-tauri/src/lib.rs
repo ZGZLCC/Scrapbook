@@ -12,7 +12,7 @@ use tauri::http::{Request, Response};
 use tauri::{AppHandle, Manager, State};
 
 use scrapbook_core::db as core_db;
-use scrapbook_core::images::{process_image, ProcessOptions};
+use scrapbook_core::images::{process_media, ProcessOptions};
 use scrapbook_core::models::{
     AlbumDetail, AlbumDraft, AlbumSummary, HomePhoto, Photo, ScrapbookInfo, Settings,
 };
@@ -203,12 +203,16 @@ fn delete_album(slug: String, state: State<'_, StudioState>) -> Result<(), Strin
 fn add_photos(
     album_slug: String,
     paths: Vec<String>,
+    keep_original: Option<bool>,
     state: State<'_, StudioState>,
 ) -> Result<AddPhotosResult, String> {
     with_session(&state, |session| {
         let mut added = Vec::new();
         let mut errors = Vec::new();
-        let options = ProcessOptions::default();
+        let options = ProcessOptions {
+            keep_original: keep_original.unwrap_or(false),
+            ..ProcessOptions::default()
+        };
         for path in paths {
             let path_buf = PathBuf::from(&path);
             let filename = path_buf
@@ -216,14 +220,7 @@ fn add_photos(
                 .unwrap_or_default()
                 .to_string_lossy()
                 .to_string();
-            let bytes = match fs::read(&path_buf) {
-                Ok(bytes) => bytes,
-                Err(error) => {
-                    errors.push(format!("{filename}: 读取失败：{error}"));
-                    continue;
-                }
-            };
-            match process_image(&bytes, &options) {
+            match process_media(&path_buf, &options) {
                 Ok(image) => {
                     let unique = match unique_filename(&session.conn, &album_slug, &filename) {
                         Ok(value) => value,
@@ -247,12 +244,16 @@ fn add_photos(
 #[tauri::command]
 fn add_home_photos(
     paths: Vec<String>,
+    keep_original: Option<bool>,
     state: State<'_, StudioState>,
 ) -> Result<AddHomePhotosResult, String> {
     with_session(&state, |session| {
         let mut added = Vec::new();
         let mut errors = Vec::new();
-        let options = ProcessOptions::default();
+        let options = ProcessOptions {
+            keep_original: keep_original.unwrap_or(false),
+            ..ProcessOptions::default()
+        };
         for path in paths {
             let path_buf = PathBuf::from(&path);
             let filename = path_buf
@@ -260,18 +261,14 @@ fn add_home_photos(
                 .unwrap_or_default()
                 .to_string_lossy()
                 .to_string();
-            let bytes = match fs::read(&path_buf) {
-                Ok(bytes) => bytes,
-                Err(error) => {
-                    errors.push(format!("{filename}: 读取失败：{error}"));
-                    continue;
+            match process_media(&path_buf, &options) {
+                Ok(image) if image.kind == "image" => {
+                    match core_db::add_home_photo(&mut session.conn, &filename, &image) {
+                        Ok(photo) => added.push(photo),
+                        Err(error) => errors.push(format!("{filename}: {error:#}")),
+                    }
                 }
-            };
-            match process_image(&bytes, &options) {
-                Ok(image) => match core_db::add_home_photo(&mut session.conn, &filename, &image) {
-                    Ok(photo) => added.push(photo),
-                    Err(error) => errors.push(format!("{filename}: {error:#}")),
-                },
+                Ok(_) => errors.push(format!("{filename}: 首页只支持图片")),
                 Err(error) => errors.push(format!("{filename}: {error:#}")),
             }
         }
@@ -316,9 +313,18 @@ fn reorder_home_photos(ids: Vec<i64>, state: State<'_, StudioState>) -> Result<(
 }
 
 #[tauri::command]
-fn export_database(destination: String, state: State<'_, StudioState>) -> Result<(), String> {
+fn export_database(
+    destination: String,
+    include_originals: Option<bool>,
+    state: State<'_, StudioState>,
+) -> Result<(), String> {
     with_session(&state, |session| {
-        core_db::export_database(&session.conn, Path::new(&destination)).map_err(to_err)
+        core_db::export_database(
+            &session.conn,
+            Path::new(&destination),
+            include_originals.unwrap_or(false),
+        )
+        .map_err(to_err)
     })
 }
 
@@ -421,10 +427,10 @@ fn handle_protocol(app: &AppHandle, request: Request<Vec<u8>>) -> Response<Vec<u
     let Some(session) = guard.as_ref() else {
         return not_found();
     };
-    match core_db::read_image(&session.conn, hash, size) {
-        Ok(bytes) => Response::builder()
+    match core_db::read_media(&session.conn, hash, size) {
+        Ok((bytes, mime)) => Response::builder()
             .status(200)
-            .header("Content-Type", "image/webp")
+            .header("Content-Type", mime)
             .header("Cache-Control", "public, max-age=31536000, immutable")
             .body(bytes)
             .unwrap_or_else(|_| not_found()),

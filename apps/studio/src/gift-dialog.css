@@ -272,3 +272,70 @@
     align-items: stretch;
   }
 }
+
+/* 导出对话框 */
+.export-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: var(--momo-z-modal);
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+
+.export-dialog {
+  position: relative;
+  z-index: 1;
+  width: min(500px, 92vw);
+  overflow: hidden;
+  border: 1px solid #e2e1db;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 26px 70px rgb(30 25 18 / 0.26);
+}
+
+.export-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 18px 22px;
+}
+
+.export-option {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 11px 13px;
+  border: 1px solid #e2e1db;
+  border-radius: 9px;
+  background: #faf9f6;
+  text-align: left;
+}
+
+.export-option strong {
+  font-family: var(--momo-font-sans);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.export-option span {
+  font-family: var(--momo-font-sans);
+  font-size: 10.5px;
+  line-height: 1.6;
+  color: var(--text-color-30);
+}
+
+.export-option.is-active {
+  border-color: var(--accent-bg);
+  background: var(--accent-soft);
+}
+
+.export-option.is-active span {
+  color: var(--text-color-50);
+}
+
+.home-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}

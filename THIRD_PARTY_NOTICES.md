@@ -23,6 +23,8 @@ Scrapbook 的代码以 MIT 发布。它依赖以下开源项目（大致按用�
 | [zip](https://github.com/zip-rs/zip2) | macOS 礼品 zip | MIT |
 | [plist](https://github.com/ebarnard/rust-plist) | 修改 macOS Info.plist | MIT |
 
+外部工具：[ffmpeg](https://ffmpeg.org/)（LGPL/GPL，视构建而定）用于音视频压缩和 HEIC/AVIF 解码，不随安装包分发，需用户自行安装。
+
 ## 字体
 
 Scrapbook 不打包中文字体，使用操作系统的衬线字体（Windows：SimSun / 宋体；macOS：Songti SC），因此不会引入额外的字体许可证，也让安装包保持在 3 MB 左右。

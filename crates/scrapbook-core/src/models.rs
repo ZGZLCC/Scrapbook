@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 /// SQLite 头里的 application_id：'SCRA'
 pub const APPLICATION_ID: i64 = 0x5343_5241;
 /// 当前 schema 版本。升级时在 db.rs 里按版本迁移。
-pub const SCHEMA_VERSION: i64 = 1;
+pub const SCHEMA_VERSION: i64 = 2;
 
 // ---------------------------------------------------------------------------
 // 站点设置（每个数据库一套）
@@ -181,6 +181,8 @@ pub struct AlbumSummary {
     pub pin_top: i64,
     pub cover_hash: Option<String>,
     pub cover_name: String,
+    pub cover_width: Option<u32>,
+    pub cover_height: Option<u32>,
     /// 相册里实际存着的照片数
     pub photo_count: i64,
     /// 正文里引用到的照片数（卡片上显示的张数）
@@ -208,6 +210,11 @@ pub struct Photo {
     pub width: u32,
     pub height: u32,
     pub color: String,
+    /// image | video | audio
+    pub kind: String,
+    pub mime: String,
+    pub has_original: bool,
+    pub duration: Option<f64>,
     /// 正文里有没有引用这张照片
     pub used: bool,
 }
@@ -232,7 +239,6 @@ pub struct HomePhoto {
     pub height: u32,
     pub color: String,
 }
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ScrapbookInfo {

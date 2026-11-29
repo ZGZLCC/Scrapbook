@@ -279,10 +279,10 @@ fn handle_protocol(app: &AppHandle, request: Request<Vec<u8>>) -> Response<Vec<u
     let Some(session) = guard.as_ref() else {
         return not_found();
     };
-    match core_db::read_image(&session.conn, hash, size) {
-        Ok(bytes) => Response::builder()
+    match core_db::read_media(&session.conn, hash, size) {
+        Ok((bytes, mime)) => Response::builder()
             .status(200)
-            .header("Content-Type", "image/webp")
+            .header("Content-Type", mime)
             .header("Cache-Control", "public, max-age=31536000, immutable")
             .body(bytes)
             .unwrap_or_else(|_| not_found()),

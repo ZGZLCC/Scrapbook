@@ -82,7 +82,8 @@
       <label class="field">
         <span class="momo-label">播放方式</span>
         <select class="momo-field" bind:value={draft.hero.mode}>
-          <option value="carousel">定时轮播</option>
+          <option value="carousel">顺序轮播</option>
+          <option value="random">随机轮播</option>
           <option value="fixed">固定一张</option>
         </select>
       </label>

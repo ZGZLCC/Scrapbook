@@ -30,14 +30,18 @@ CREATE TABLE IF NOT EXISTS settings (
 );
 
 CREATE TABLE IF NOT EXISTS blobs (
-    hash    TEXT PRIMARY KEY,
-    mime    TEXT NOT NULL,
-    width   INTEGER NOT NULL,
-    height  INTEGER NOT NULL,
-    full    BLOB NOT NULL,
-    thumb   BLOB NOT NULL,
-    preview BLOB NOT NULL,
-    color   TEXT NOT NULL DEFAULT ''
+    hash          TEXT PRIMARY KEY,
+    mime          TEXT NOT NULL,
+    kind          TEXT NOT NULL DEFAULT 'image',
+    width         INTEGER NOT NULL,
+    height        INTEGER NOT NULL,
+    full          BLOB NOT NULL,
+    thumb         BLOB NOT NULL,
+    preview       BLOB NOT NULL,
+    color         TEXT NOT NULL DEFAULT '',
+    original      BLOB,
+    original_mime TEXT,
+    duration      REAL
 );
 
 CREATE TABLE IF NOT EXISTS albums (
@@ -134,7 +138,7 @@ pub fn create_database(path: &Path) -> Result<Connection> {
     Ok(conn)
 }
 
-/// 打开数据库。Viewer 会尽量只读打开；如果库里有 WAL 未落盘，退回读写 + query_only。
+/// 打开数据库。Viewer 优先只读；需要迁移旧库时会短暂以读写方式打开。
 pub fn open_database(path: &Path, mode: DbMode) -> Result<Connection> {
     if !path.is_file() {
         bail!("数据库不存在：{}", path.display());
@@ -152,9 +156,10 @@ pub fn open_database(path: &Path, mode: DbMode) -> Result<Connection> {
             conn.execute_batch("PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;")?;
             conn
         }
-        DbMode::Viewer => open_read_only_preferring_wal(path)?,
+        DbMode::Viewer => open_viewer_connection(path)?,
     };
 
+    migrate(&conn)?;
     validate(&conn)?;
 
     if mode == DbMode::Viewer {
@@ -167,22 +172,44 @@ pub fn open_for_viewer(path: &Path) -> Result<Connection> {
     open_database(path, DbMode::Viewer)
 }
 
-fn open_read_only_preferring_wal(path: &Path) -> Result<Connection> {
+fn open_viewer_connection(path: &Path) -> Result<Connection> {
+    // 先尝试读写：旧库需要迁移。失败再退回只读。
     match Connection::open_with_flags(
         path,
-        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
     ) {
         Ok(conn) => {
             conn.busy_timeout(Duration::from_secs(5))?;
             Ok(conn)
         }
         Err(_) => {
-            let conn = Connection::open(path)
-                .with_context(|| format!("无法打开数据库：{}", path.display()))?;
+            let conn = Connection::open_with_flags(
+                path,
+                OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+            )
+            .with_context(|| format!("无法打开数据库：{}", path.display()))?;
             conn.busy_timeout(Duration::from_secs(5))?;
             Ok(conn)
         }
     }
+}
+
+fn migrate(conn: &Connection) -> Result<()> {
+    let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version == 0 {
+        bail!("这不是 Scrapbook 数据库");
+    }
+    if version < 2 {
+        conn.execute_batch(
+            "ALTER TABLE blobs ADD COLUMN kind TEXT NOT NULL DEFAULT 'image';
+             ALTER TABLE blobs ADD COLUMN original BLOB;
+             ALTER TABLE blobs ADD COLUMN original_mime TEXT;
+             ALTER TABLE blobs ADD COLUMN duration REAL;
+             PRAGMA user_version = 2;",
+        )
+        .context("升级旧数据库失败；如果数据库在只读位置，请先用新版 Studio 打开一次")?;
+    }
+    Ok(())
 }
 
 fn validate(conn: &Connection) -> Result<()> {
@@ -246,7 +273,9 @@ pub fn list_albums(conn: &Connection, include_drafts: bool) -> Result<Vec<AlbumS
         SELECT a.id, a.slug, a.title, a.published_at, a.description, a.draft, a.pin_top,
                a.cover_hash, a.cover_name, a.updated_at, a.body,
                (SELECT COUNT(*) FROM photos p WHERE p.album_id = a.id) AS photo_count,
-               a.legacy_slug, a.extra_json
+               a.legacy_slug, a.extra_json,
+               (SELECT width FROM blobs b WHERE b.hash = a.cover_hash) AS cover_width,
+               (SELECT height FROM blobs b WHERE b.hash = a.cover_hash) AS cover_height
         FROM albums a
         {filter}
         ORDER BY a.pin_top DESC,
@@ -276,6 +305,8 @@ pub fn list_albums(conn: &Connection, include_drafts: bool) -> Result<Vec<AlbumS
             excerpt: plain_excerpt(&body, 90),
             legacy_slug: row.get(12)?,
             extra_json: row.get(13)?,
+            cover_width: row.get(14)?,
+            cover_height: row.get(15)?,
         })
     })?;
     rows.collect::<rusqlite::Result<Vec<_>>>().map_err(Into::into)
@@ -288,7 +319,9 @@ pub fn get_album(conn: &Connection, slug: &str, include_drafts: bool) -> Result<
             SELECT a.id, a.slug, a.title, a.published_at, a.description, a.draft, a.pin_top,
                    a.cover_hash, a.cover_name, a.updated_at, a.body,
                    (SELECT COUNT(*) FROM photos p WHERE p.album_id = a.id) AS photo_count,
-                   a.legacy_slug, a.extra_json
+                   a.legacy_slug, a.extra_json,
+                   (SELECT width FROM blobs b WHERE b.hash = a.cover_hash) AS cover_width,
+                   (SELECT height FROM blobs b WHERE b.hash = a.cover_hash) AS cover_height
             FROM albums a WHERE a.slug = ?1
             "#,
             params![slug],
@@ -311,6 +344,8 @@ pub fn get_album(conn: &Connection, slug: &str, include_drafts: bool) -> Result<
                         excerpt: plain_excerpt(&body, 90),
                         legacy_slug: row.get(12)?,
                         extra_json: row.get(13)?,
+                        cover_width: row.get(14)?,
+                        cover_height: row.get(15)?,
                     },
                     body,
                 ))
@@ -330,7 +365,8 @@ pub fn get_album(conn: &Connection, slug: &str, include_drafts: bool) -> Result<
 
     let mut stmt = conn.prepare(
         r#"
-        SELECT p.id, p.filename, p.blob_hash, b.width, b.height, b.color
+        SELECT p.id, p.filename, p.blob_hash, b.width, b.height, b.color,
+               b.kind, b.mime, (b.original IS NOT NULL) AS has_original, b.duration
         FROM photos p JOIN blobs b ON b.hash = p.blob_hash
         WHERE p.album_id = ?1
         ORDER BY p.sort_order ASC, p.filename ASC
@@ -347,6 +383,10 @@ pub fn get_album(conn: &Connection, slug: &str, include_drafts: bool) -> Result<
                 width: row.get(3)?,
                 height: row.get(4)?,
                 color: row.get(5)?,
+                kind: row.get(6)?,
+                mime: row.get(7)?,
+                has_original: row.get::<_, i64>(8)? != 0,
+                duration: row.get(9)?,
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -500,17 +540,24 @@ pub fn delete_album(conn: &Connection, slug: &str) -> Result<()> {
 
 pub fn insert_blob(conn: &Connection, image: &ProcessedImage) -> Result<()> {
     conn.execute(
-        "INSERT OR IGNORE INTO blobs(hash, mime, width, height, full, thumb, preview, color)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        "INSERT INTO blobs(hash, mime, kind, width, height, full, thumb, preview, color, original, original_mime, duration)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
+         ON CONFLICT(hash) DO UPDATE SET
+             original = COALESCE(blobs.original, excluded.original),
+             original_mime = COALESCE(blobs.original_mime, excluded.original_mime)",
         params![
             image.hash,
             image.mime,
+            image.kind,
             image.width as i64,
             image.height as i64,
             image.full,
             image.thumb,
             image.preview,
             image.color,
+            image.original,
+            image.original_mime,
+            image.duration,
         ],
     )?;
     Ok(())
@@ -622,6 +669,10 @@ pub fn add_photo(
         width: image.width,
         height: image.height,
         color: image.color.clone(),
+        kind: image.kind.clone(),
+        mime: image.mime.clone(),
+        has_original: image.original.is_some(),
+        duration: image.duration,
         used: false,
     })
 }
@@ -813,22 +864,22 @@ impl ImageSize {
             _ => None,
         }
     }
+}
 
-    fn column(self) -> &'static str {
-        match self {
-            Self::Full => "full",
-            Self::Thumb => "thumb",
-            Self::Preview => "preview",
-        }
-    }
+pub fn read_media(conn: &Connection, hash: &str, size: ImageSize) -> Result<(Vec<u8>, String)> {
+    let sql = match size {
+        ImageSize::Full => "SELECT full, mime FROM blobs WHERE hash = ?1",
+        ImageSize::Thumb => "SELECT thumb, 'image/webp' FROM blobs WHERE hash = ?1",
+        ImageSize::Preview => "SELECT preview, 'image/webp' FROM blobs WHERE hash = ?1",
+    };
+    let (bytes, mime): (Vec<u8>, String) = conn
+        .query_row(sql, params![hash], |row| Ok((row.get(0)?, row.get(1)?)))
+        .with_context(|| format!("媒体不存在：{hash}"))?;
+    Ok((bytes, mime))
 }
 
 pub fn read_image(conn: &Connection, hash: &str, size: ImageSize) -> Result<Vec<u8>> {
-    let sql = format!("SELECT {} FROM blobs WHERE hash = ?1", size.column());
-    let bytes: Vec<u8> = conn
-        .query_row(&sql, params![hash], |row| row.get(0))
-        .with_context(|| format!("图片不存在：{hash}"))?;
-    Ok(bytes)
+    read_media(conn, hash, size).map(|(bytes, _)| bytes)
 }
 
 // ---------------------------------------------------------------------------
@@ -836,7 +887,8 @@ pub fn read_image(conn: &Connection, hash: &str, size: ImageSize) -> Result<Vec<
 // ---------------------------------------------------------------------------
 
 /// 生成一个干净的单文件副本（不含 -wal / -shm）。
-pub fn export_database(conn: &Connection, destination: &Path) -> Result<()> {
+/// include_originals=false 时会把副本里的原文件清掉，只保留压缩版。
+pub fn export_database(conn: &Connection, destination: &Path, include_originals: bool) -> Result<()> {
     if destination.exists() {
         fs::remove_file(destination)
             .with_context(|| format!("无法覆盖：{}", destination.display()))?;
@@ -847,6 +899,16 @@ pub fn export_database(conn: &Connection, destination: &Path) -> Result<()> {
     let _ = conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()));
     conn.execute("VACUUM INTO ?1", params![destination.to_string_lossy().as_ref()])
         .with_context(|| format!("导出失败：{}", destination.display()))?;
+
+    if !include_originals {
+        let copy = Connection::open(destination)
+            .with_context(|| format!("无法整理导出副本：{}", destination.display()))?;
+        copy.execute_batch(
+            "PRAGMA journal_mode = DELETE;
+             UPDATE blobs SET original = NULL, original_mime = NULL;
+             VACUUM;",
+        )?;
+    }
     Ok(())
 }
 
@@ -887,11 +949,12 @@ pub fn body_image_refs(body: &str) -> Vec<String> {
                 let url_start = index + 2 + close_rel + 2;
                 if let Some(end_rel) = body[url_start..].find(')') {
                     let raw = body[url_start..url_start + end_rel].trim();
-                    let url = raw
-                        .split_whitespace()
-                        .next()
-                        .unwrap_or("")
-                        .trim_matches(|ch| ch == '<' || ch == '>');
+                    let candidate = if let Some(inner) = raw.strip_prefix('<') {
+                        inner.split('>').next().unwrap_or("")
+                    } else {
+                        raw.split(|ch| ch == '"' || ch == '\'').next().unwrap_or(raw)
+                    };
+                    let url = candidate.trim();
                     if !url.is_empty()
                         && !url.starts_with("http://")
                         && !url.starts_with("https://")
@@ -973,6 +1036,7 @@ mod tests {
     fn fake_image() -> ProcessedImage {
         ProcessedImage {
             hash: "a".repeat(64),
+            kind: "image".into(),
             mime: "image/webp".into(),
             width: 800,
             height: 600,
@@ -980,6 +1044,9 @@ mod tests {
             thumb: vec![4, 5],
             preview: vec![6],
             color: "#aabbcc".into(),
+            original: None,
+            original_mime: None,
+            duration: None,
         }
     }
 
@@ -1001,9 +1068,12 @@ mod tests {
     #[test]
     fn extracts_local_image_refs() {
         let refs = body_image_refs(
-            "![a](./001.webp \"说明\")\n![b](002.webp)\n![c](https://x.test/a.png)\n![d](../x/003.webp)",
+            "![a](./001.webp \"说明\")\n![b](002.webp)\n![c](https://x.test/a.png)\n![d](../x/003.webp)\n![视频](./熊出没结尾.mp4)",
         );
-        assert_eq!(refs, vec!["001.webp", "002.webp", "../x/003.webp"]);
+        assert_eq!(
+            refs,
+            vec!["001.webp", "002.webp", "../x/003.webp", "熊出没结尾.mp4"]
+        );
     }
 
     #[test]
@@ -1041,7 +1111,7 @@ mod tests {
         assert!(detail.body.contains("::quote"));
 
         let export = dir.path().join("export.scrapbook");
-        export_database(&conn, &export).unwrap();
+        export_database(&conn, &export, false).unwrap();
         let viewer = open_for_viewer(&export).unwrap();
         let info = db_info(&viewer, &export).unwrap();
         assert_eq!(info.album_count, 1);

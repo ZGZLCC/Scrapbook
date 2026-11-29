@@ -7,7 +7,8 @@ export interface HeroSettings {
   title: string;
   subtitle: string;
   mask: number;
-  mode: 'carousel' | 'fixed' | string;
+  /** carousel = 顺序轮播；random = 随机轮播；fixed = 固定一张 */
+  mode: 'carousel' | 'random' | 'fixed' | string;
   intervalSecs: number;
   fixedHash: string | null;
 }
@@ -67,6 +68,8 @@ export interface AlbumSummary {
   pinTop: number;
   coverHash: string | null;
   coverName: string;
+  coverWidth: number | null;
+  coverHeight: number | null;
   /** 文件夹里实际存着的照片 */
   photoCount: number;
   /** 正文引用到的照片，卡片上显示的张数 */
@@ -92,6 +95,11 @@ export interface Photo {
   width: number;
   height: number;
   color: string;
+  /** image | video | audio */
+  kind: string;
+  mime: string;
+  hasOriginal: boolean;
+  duration: number | null;
   used: boolean;
 }
 
@@ -179,12 +187,18 @@ export function plainExcerpt(body: string, limit = 80): string {
 /** 正文里的本地图片引用（去掉 ./），用来标记照片库的「已用」状态。 */
 export function extractImageRefs(body: string): string[] {
   const refs: string[] = [];
-  const pattern = /!\[[^\]]*\]\(\s*(<[^>]+>|[^)\s]+)(?:\s+["'][^"']*["'])?\s*\)/g;
+  const pattern = /!\[[^\]]*\]\(\s*(<[^>]+>|[^)]+?)(?:\s+["'][^"']*["'])?\s*\)/g;
   for (const match of body.matchAll(pattern)) {
     let url = (match[1] || '').replace(/^<|>$/g, '').trim();
     if (!url || /^(https?:|data:|#)/i.test(url)) continue;
     while (url.startsWith('./')) url = url.slice(2);
-    refs.push(url.replace(/^\/+/, ''));
+    url = url.replace(/^\/+/, '');
+    try {
+      url = decodeURIComponent(url);
+    } catch {
+      // 保留原样
+    }
+    refs.push(url);
   }
   return refs;
 }

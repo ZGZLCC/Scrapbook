@@ -1210,3 +1210,32 @@ body {
     border-top: 1px solid #e3e2dc;
   }
 }
+
+/* 媒体导入 */
+.import-keep {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--momo-font-sans);
+  font-size: 10px;
+  color: var(--text-color-40);
+  user-select: none;
+}
+
+.import-keep input {
+  accent-color: var(--accent-bg);
+}
+
+.media-mark {
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: rgb(20 18 15 / 0.62);
+  color: #fff;
+  font-family: var(--momo-font-sans);
+  font-size: 8px;
+  line-height: 1.5;
+  pointer-events: none;
+}

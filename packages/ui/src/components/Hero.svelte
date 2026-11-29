@@ -34,6 +34,19 @@
   const current = $derived(pool[active]);
   const title = $derived(settings.hero.title || settings.title);
   const subtitle = $derived(settings.hero.subtitle || settings.subtitle);
+  const randomMode = $derived(settings.hero.mode === 'random');
+
+  function nextIndex(): number {
+    if (pool.length <= 1) return 0;
+    if (randomMode) {
+      let next = active;
+      while (next === active) {
+        next = Math.floor(Math.random() * pool.length);
+      }
+      return next;
+    }
+    return (active + 1) % pool.length;
+  }
 
   function srcAt(index: number): string {
     const photo = pool[index];
@@ -67,7 +80,7 @@
     const heroHeight = heroEl?.offsetHeight ?? window.innerHeight;
     if (window.scrollY > heroHeight * 0.75) return;
 
-    const next = (active + 1) % pool.length;
+    const next = nextIndex();
     const url = srcAt(next);
     void preload(url).then(() => {
       if (destroyed) return;

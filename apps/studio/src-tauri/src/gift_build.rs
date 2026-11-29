@@ -91,7 +91,7 @@ pub fn create(conn: &Connection, options: &GiftOptions, app: &AppHandle) -> Resu
     let _ = fs::remove_file(&temp_db);
 
     let result = (|| -> Result<GiftResult, String> {
-        core_db::export_database(conn, &temp_db).map_err(to_err)?;
+        core_db::export_database(conn, &temp_db, false).map_err(to_err)?;
         let id = gift::hash_file(&temp_db).map_err(to_err)?;
         let manifest = gift::GiftManifest {
             format: gift::GIFT_FORMAT,

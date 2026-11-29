@@ -46,7 +46,13 @@ enum Command {
     /// 查看数据库概要
     Inspect { db: PathBuf },
     /// 导出干净的单文件副本
-    Export { db: PathBuf, out: PathBuf },
+    Export {
+        db: PathBuf,
+        out: PathBuf,
+        /// 保留导入时保存的原文件
+        #[arg(long)]
+        include_originals: bool,
+    },
     /// 生成一个只有占位图的示例数据库（可提交进仓库）
     Demo { out: PathBuf },
 }
@@ -61,7 +67,11 @@ fn main() -> Result<()> {
             threads,
         } => run_import(momo, out, force, threads),
         Command::Inspect { db } => run_inspect(db),
-        Command::Export { db, out } => run_export(db, out),
+        Command::Export {
+            db,
+            out,
+            include_originals,
+        } => run_export(db, out, include_originals),
         Command::Demo { out } => run_demo(out),
     }
 }
@@ -127,9 +137,9 @@ fn run_inspect(path: PathBuf) -> Result<()> {
     Ok(())
 }
 
-fn run_export(path: PathBuf, out: PathBuf) -> Result<()> {
+fn run_export(path: PathBuf, out: PathBuf, include_originals: bool) -> Result<()> {
     let connection = db::open_database(&path, db::DbMode::Studio)?;
-    db::export_database(&connection, &out)?;
+    db::export_database(&connection, &out, include_originals)?;
     println!("已导出 {}", out.display());
     Ok(())
 }

@@ -25,6 +25,11 @@
 
   const isText = $derived(album.photoCount === 0 || album.refCount === 0 || !album.coverHash);
   const cover = $derived(album.coverHash ? imageUrl(album.coverHash, 'thumb') : null);
+  const coverRatio = $derived.by(() => {
+    if (!album.coverWidth || !album.coverHeight) return 4 / 3;
+    const ratio = album.coverWidth / album.coverHeight;
+    return Math.min(1.9, Math.max(0.6, ratio));
+  });
 </script>
 
 <a
@@ -43,9 +48,9 @@
   {#if cover && !isText}
     <div
       class="album-card-media"
-      style={lqip && album.coverHash
+      style={`--cover-ratio:${coverRatio};${lqip && album.coverHash
         ? `background-image:url(${imageUrl(album.coverHash, 'preview')});background-size:cover;background-position:center`
-        : ''}
+        : ''}`}
     >
       <img
         src={cover}

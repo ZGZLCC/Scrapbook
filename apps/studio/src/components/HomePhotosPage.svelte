@@ -19,12 +19,18 @@
 
   let uploading = $state(false);
   let uploadLabel = $state('');
+  let keepOriginal = $state(localStorage.getItem('scrapbook:keep-original') === '1');
 
   async function addPhotos() {
     const picked = await openDialog({
       multiple: true,
       directory: false,
-      filters: [{ name: '照片', extensions: ['jpg', 'jpeg', 'png', 'webp'] }],
+      filters: [
+        {
+          name: '照片',
+          extensions: ['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif', 'avif'],
+        },
+      ],
     });
     if (!picked) return;
     const paths = Array.isArray(picked) ? picked : [picked];
@@ -36,7 +42,7 @@
       const errors: string[] = [];
       for (let index = 0; index < paths.length; index++) {
         uploadLabel = `处理中 ${index + 1}/${paths.length}`;
-        const result = await api.addHomePhotos([paths[index]]);
+        const result = await api.addHomePhotos([paths[index]], keepOriginal);
         added += result.added.length;
         errors.push(...result.errors);
       }
@@ -82,9 +88,19 @@
       <h2>首页照片</h2>
       <p>开屏会按这里的顺序定时轮播；设置为「固定一张」时用第一张或指定那张。</p>
     </div>
-    <button class="momo-btn momo-btn--primary" type="button" onclick={addPhotos} disabled={uploading}>
-      {uploading ? uploadLabel : '添加照片'}
-    </button>
+    <div class="home-actions">
+      <label class="import-keep" title="把导入的原始文件也存进数据库，导出时可选择是否带上">
+        <input
+          type="checkbox"
+          bind:checked={keepOriginal}
+          onchange={() => localStorage.setItem('scrapbook:keep-original', keepOriginal ? '1' : '0')}
+        />
+        保留原文件
+      </label>
+      <button class="momo-btn momo-btn--primary" type="button" onclick={addPhotos} disabled={uploading}>
+        {uploading ? uploadLabel : '添加照片'}
+      </button>
+    </div>
   </header>
 
   {#if homePhotos.length === 0}

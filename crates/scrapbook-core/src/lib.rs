@@ -5,9 +5,10 @@
 pub mod db;
 pub mod gift;
 pub mod images;
+pub mod media;
 pub mod models;
 pub mod momo;
 
 pub use db::{create_database, open_database, open_for_viewer, DbMode};
-pub use images::{process_image, ProcessOptions, ProcessedImage};
+pub use images::{process_image, process_media, ProcessOptions, ProcessedImage};
 pub use models::*;

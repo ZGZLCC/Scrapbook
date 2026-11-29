@@ -18,7 +18,7 @@ Scrapbook Studio  ──写入──▶  book.scrapbook  ──读取──▶  
        └──── 导出副本 ────────────┘
 ```
 
-- 创作：装 Studio（带实时预览），新建数据库、放照片、写正文，导出 `.scrapbook`。
+- 创作：装 Studio（带实时预览），新建数据库、放照片/视频/音频、写正文，导出 `.scrapbook`。
 - 阅读：装 Scrapbook，双击 `.scrapbook`（安装包会注册文件关联），或从「打开数据库」里选。
 - 分享：只发 `.scrapbook` 文件。对方有 Scrapbook 就能看；不需要 Studio。
 - 换电脑：数据库里没有绝对路径，Windows / macOS 都能打开。
@@ -39,7 +39,7 @@ Studio 里没有「编译成品」按钮——成品就是阅读器，内容就�
 1. 打开 **Scrapbook Studio**；
 2. 「新建数据库」，选一个保存位置（例如 `我的相册.scrapbook`）；
 3. 新建相册、添加照片、写正文；
-4. 点「导出数据库」，得到一份干净的 `.scrapbook`；
+4. 点「导出数据库」，选择「压缩版」或「包含原文件」，得到一份干净的 `.scrapbook`；
 5. 双击它，或用 **Scrapbook** 打开。
 6. 想送一整本相册：Studio 侧栏点「制作礼品包」，选 Windows 或 macOS 格式；图标可以用封面或导入图片。
 
@@ -76,8 +76,8 @@ Studio 侧栏「制作礼品包」可以把当前数据库、阅读器和图标�
 
 **Scrapbook（阅读器）**
 
-- 首页：整屏照片开屏，按设置的间隔定时轮播（默认 8 秒）
-- 相册墙：瀑布流卡片、分页、键盘 ← → 翻页
+- 首页：整屏照片开屏，按设置的间隔**顺序轮播 / 随机轮播**，切换是淡入 + 轻微缩放（默认 8 秒）
+- 相册墙：固定 3 列、封面按原图比例显示不同高度，瀑布流卡片、分页、键盘 ← → 翻页
 - 相册页：居中阅读栏，文字与照片组交替；`#` 标题、`:::collage`、`!!折叠!!`、`==彩虹==`、`::quote`
 - 灯箱：缩放、拖拽、左右键、循环、计数
 - 最近打开、拖拽数据库、`.scrapbook` 双击关联（安装版）
@@ -88,30 +88,40 @@ Studio 侧栏「制作礼品包」可以把当前数据库、阅读器和图标�
 - 相册列表、搜索、新建 / 删除
 - 相册编辑：标题、日期、描述、封面、草稿、置顶
 - 正文 Markdown 编辑器 + 工具栏 + 右侧实时预览
-- 照片库：添加、设为封面、删除、勾选后插入单张 / 2·3·4 列照片组
+- 照片库：添加照片 / 视频 / 音频、设为封面、删除、勾选后插入单张 / 2·3·4 列照片组；可选「保留原文件」
 - 首页照片：添加、删除、排序
 - 站点设置：身份、开屏、相册墙、相册页、灯箱、观感
-- 导出数据库（`VACUUM INTO` 生成干净的单文件副本）
-- **礼品模式**：把阅读器、当前数据库和封面图标合成一个 `<名字>.exe`；对方双击直接打开，不需要再装阅读器，也不会出现数据库菜单
+- 导出数据库（`VACUUM INTO` 生成干净的单文件副本；可选压缩版 / 包含原文件）
+- 导入 JPG / PNG / WebP / HEIC / AVIF 图片，以及 MP4 / MOV / WebM / MKV、MP3 / M4A / WAV / FLAC 等音视频；默认压缩，可选保留原文件
+- **礼品模式**：把阅读器、当前数据库和图标打包成 Windows exe 或 macOS zip；对方直接打开，不需要再装阅读器
+
+**媒体导入需要 ffmpeg**
+
+HEIC / AVIF / 视频 / 音频都会调用系统 `ffmpeg`（默认压缩、抽封面、转 AAC）。Windows 装一个：
+
+```powershell
+winget install Gyan.FFmpeg
+```
+
+macOS：`brew install ffmpeg`。Studio 里如果找不到，会明确报错；普通 JPG / PNG / WebP 不依赖 ffmpeg。
 
 **暂时没做的**
 
-- HEIC / AVIF 导入（第一版支持 JPG / PNG / WebP；第二版接 Windows WIC 和 macOS `sips`）
 - 全文搜索、归档页、目录、友链
 - 暗色模式
 - 在非 Windows 主机上给 Windows 礼品改 PE 文件图标（窗口/任务栏图标仍然会改）
 
 ## 数据格式
 
-`.scrapbook` 是普通 SQLite 数据库（`application_id = SCRA`，`user_version = 1`）：
+`.scrapbook` 是普通 SQLite 数据库（`application_id = SCRA`，`user_version = 2`）：
 
 | 表 | 内容 |
 | --- | --- |
 | `meta` | schema 版本、创建/更新时间 |
 | `settings` | 这个相册的站点设置（JSON） |
 | `albums` | slug、标题、日期、描述、正文、草稿、置顶、封面、Momo `slugId`、未知 frontmatter |
-| `blobs` | 按 SHA-256 去重的图片：full / thumb / preview、宽高、主色 |
-| `photos` | 相册里的照片（文件名、blob、顺序），包括正文没引用的照片 |
+| `blobs` | 按 SHA-256 去重的媒体：kind / MIME、full / thumb / preview、宽高、主色、可选原文件、时长 |
+| `photos` | 相册里的照片/视频/音频（文件名、blob、顺序），包括正文没引用的媒体 |
 | `home_photos` | 首页照片池 |
 
 图片存成 BLOB，所以一个文件就能分享；缩略图和 32px 占位图也存进去，翻相册不会卡。相同照片跨相册只存一份。
@@ -203,6 +213,7 @@ dev-data/         真实测试数据（忽略）
 - 前端 JS：Viewer 约 78 KB gzip，Studio 约 85 KB gzip
 - 字体：不打包，使用系统宋体 / 苹方，保持轻量（Windows 用 SimSun/微软雅黑，macOS 用 Songti SC/PingFang SC）
 - 数据库：608 张照片约 **274 MB**
+- 导入媒体默认压缩：图片 WebP（长边 ≤2560），视频 H.264 MP4（≤1920 宽），音频 AAC 128k
 - 礼品包：Windows exe ≈ 阅读器 + 数据库；macOS zip ≈ `.app` + 数据库，压缩后略小
 
 ## 隐私

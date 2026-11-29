@@ -54,6 +54,7 @@
   let previewEl = $state<HTMLElement>();
   let lightbox = $state<any>();
   let uploadLabel = $state('');
+  let keepOriginal = $state(localStorage.getItem('scrapbook:keep-original') === '1');
 
   const usedRefs = $derived(new Set(extractImageRefs(draft.body)));
   const refCount = $derived(usedRefs.size);
@@ -76,6 +77,9 @@
           width: photo.width,
           height: photo.height,
           color: photo.color,
+          kind: photo.kind,
+          mime: photo.mime,
+          duration: photo.duration,
         };
       },
     });
@@ -142,7 +146,33 @@
     const picked = await openDialog({
       multiple: true,
       directory: false,
-      filters: [{ name: '照片', extensions: ['jpg', 'jpeg', 'png', 'webp'] }],
+      filters: [
+        {
+          name: '照片 / 视频 / 音频',
+          extensions: [
+            'jpg',
+            'jpeg',
+            'png',
+            'webp',
+            'heic',
+            'heif',
+            'avif',
+            'mp4',
+            'm4v',
+            'mov',
+            'webm',
+            'mkv',
+            'avi',
+            'mp3',
+            'm4a',
+            'aac',
+            'wav',
+            'flac',
+            'ogg',
+            'opus',
+          ],
+        },
+      ],
     });
     if (!picked) return;
     const paths = Array.isArray(picked) ? picked : [picked];
@@ -154,7 +184,7 @@
       const errors: string[] = [];
       for (let index = 0; index < paths.length; index++) {
         uploadLabel = `处理中 ${index + 1}/${paths.length}`;
-        const result = await api.addPhotos(detail.album.slug, [paths[index]]);
+        const result = await api.addPhotos(detail.album.slug, [paths[index]], keepOriginal);
         added.push(...result.added);
         errors.push(...result.errors);
       }
@@ -307,8 +337,16 @@
             <span class="selected-count">已选 {selected.length}</span>
             <button class="momo-btn momo-btn--sm momo-btn--ghost" type="button" onclick={() => (selected = [])}>清空选择</button>
           {/if}
+          <label class="import-keep" title="把导入的原始文件也存进数据库，导出时可选择是否带上">
+            <input
+              type="checkbox"
+              bind:checked={keepOriginal}
+              onchange={() => localStorage.setItem('scrapbook:keep-original', keepOriginal ? '1' : '0')}
+            />
+            保留原文件
+          </label>
           <button class="momo-btn momo-btn--sm momo-btn--primary" type="button" onclick={uploadPhotos} disabled={uploading}>
-            {uploading ? uploadLabel : '添加照片'}
+            {uploading ? uploadLabel : '添加照片 / 视频 / 音频'}
           </button>
         </div>
       </div>
@@ -324,6 +362,7 @@
             <div class="photo-tile" class:is-selected={selected.includes(photo.filename)}>
               <button class="photo-thumb" type="button" onclick={() => toggleSelect(photo.filename)} title={photo.filename}>
                 <img src={imageUrl(photo.blobHash, 'thumb')} alt={photo.filename} loading="lazy" decoding="async" />
+                {#if photo.kind !== 'image'}<span class="media-mark">{photo.kind === 'video' ? '视频' : '音频'}</span>{/if}
                 {#if usedRefs.has(photo.filename)}<span class="used-mark" title="正文已引用">✓</span>{/if}
                 {#if photo.filename === draft.coverName}<span class="cover-mark">封面</span>{/if}
               </button>

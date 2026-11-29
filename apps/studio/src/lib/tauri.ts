@@ -81,10 +81,10 @@ export const api = {
   createAlbum: (draft: AlbumDraft) => invoke<void>('create_album', { draft }),
   updateAlbum: (draft: AlbumDraft) => invoke<void>('update_album', { draft }),
   deleteAlbum: (slug: string) => invoke<void>('delete_album', { slug }),
-  addPhotos: (albumSlug: string, paths: string[]) =>
-    invoke<AddPhotosResult>('add_photos', { albumSlug, paths }),
-  addHomePhotos: (paths: string[]) =>
-    invoke<AddHomePhotosResult>('add_home_photos', { paths }),
+  addPhotos: (albumSlug: string, paths: string[], keepOriginal = false) =>
+    invoke<AddPhotosResult>('add_photos', { albumSlug, paths, keepOriginal }),
+  addHomePhotos: (paths: string[], keepOriginal = false) =>
+    invoke<AddHomePhotosResult>('add_home_photos', { paths, keepOriginal }),
   setCover: (albumSlug: string, filename: string) =>
     invoke<void>('set_cover', { albumSlug, filename }),
   deletePhoto: (albumSlug: string, filename: string) =>
@@ -92,8 +92,8 @@ export const api = {
   deleteHomePhoto: (id: number) => invoke<void>('delete_home_photo', { id }),
   reorderHomePhotos: (ids: number[]) =>
     invoke<void>('reorder_home_photos', { ids }),
-  exportDatabase: (destination: string) =>
-    invoke<void>('export_database', { destination }),
+  exportDatabase: (destination: string, includeOriginals = false) =>
+    invoke<void>('export_database', { destination, includeOriginals }),
   createGift: (options: GiftOptions) => invoke<GiftResult>('create_gift', { options }),
   giftTemplates: () => invoke<GiftTemplates>('gift_templates'),
   giftIconPreview: (iconPath?: string | null) =>

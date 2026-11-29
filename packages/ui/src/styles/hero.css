@@ -28,18 +28,27 @@ html:has(.hero) {
   opacity: 0;
   transform: scale(1.045);
   transition:
-    opacity 1.15s var(--momo-ease-out),
-    transform 9s linear;
+    opacity 1.45s cubic-bezier(0.22, 1, 0.36, 1),
+    filter 1.45s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 10s linear;
   will-change: opacity, transform;
 }
 
 .hero-photo.is-front {
-  opacity: 1;
+  opacity: 0;
+  z-index: 1;
+  filter: blur(5px);
   transform: scale(1.085);
 }
 
+.hero-photo.is-front.is-visible {
+  opacity: 1;
+  filter: blur(0);
+}
+
 .hero-photo.is-back {
-  opacity: 0;
+  opacity: 1;
+  z-index: 0;
 }
 
 .hero-shade {

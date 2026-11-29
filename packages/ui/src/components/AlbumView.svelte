@@ -37,6 +37,9 @@
           width: photo.width,
           height: photo.height,
           color: photo.color,
+          kind: photo.kind,
+          mime: photo.mime,
+          duration: photo.duration,
         };
       },
     });

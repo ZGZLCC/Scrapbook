@@ -25,3 +25,6 @@ _shots/
 *.scrapbook-shm
 
 release/
+
+# provided media test material (personal, do not publish)
+test-sucai/

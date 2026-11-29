@@ -19,6 +19,7 @@
   import HomePhotosPage from './components/HomePhotosPage.svelte';
   import SettingsPage from './components/SettingsPage.svelte';
   import GiftDialog from './components/GiftDialog.svelte';
+  import ExportDialog from './components/ExportDialog.svelte';
 
   type View = 'welcome' | 'albums' | 'editor' | 'home' | 'settings';
 
@@ -32,6 +33,7 @@
   let dirty = $state(false);
   let busy = $state(false);
   let giftOpen = $state(false);
+  let exportOpen = $state(false);
   let error = $state('');
   let toast = $state('');
   let editorRef = $state<any>();
@@ -217,30 +219,13 @@
     showToast(message);
   }
 
-  async function exportDatabase() {
+  async function openExportDialog() {
     if (!info) return;
     if (dirty) {
       if (!window.confirm('先保存当前修改再导出？')) return;
       await saveCurrent();
     }
-    const path = await saveDialog({
-      defaultPath: `${(info.title || 'Scrapbook').replace(/[\\/:*?"<>|]/g, '-')}.scrapbook`,
-      filters: [{ name: 'Scrapbook 数据库', extensions: ['scrapbook'] }],
-    });
-    if (!path) return;
-    if (path.toLowerCase() === info.path.toLowerCase()) {
-      showError('不能覆盖正在编辑的数据库，请换一个文件名');
-      return;
-    }
-    busy = true;
-    try {
-      await api.exportDatabase(path);
-      showToast(`已导出到 ${fileName(path)}`);
-    } catch (cause) {
-      showError(cause);
-    } finally {
-      busy = false;
-    }
+    exportOpen = true;
   }
 
   async function openGiftDialog() {
@@ -361,7 +346,7 @@
           <div class="db-path" title={info?.path || ''}>{info ? fileName(info.path) : ''}</div>
           <div class="db-size">{info ? formatBytes(info.sizeBytes) : ''}</div>
         </div>
-        <button class="momo-btn momo-btn--sm sidebar-btn" type="button" onclick={exportDatabase} disabled={!info}>导出数据库</button>
+        <button class="momo-btn momo-btn--sm sidebar-btn" type="button" onclick={openExportDialog} disabled={!info}>导出数据库</button>
         <button class="momo-btn momo-btn--sm sidebar-btn" type="button" onclick={openGiftDialog} disabled={!info} title="生成 Windows exe 或 macOS zip 礼品包">制作礼品包</button>
         <button class="momo-btn momo-btn--sm sidebar-btn" type="button" onclick={openDatabaseDialog}>打开数据库</button>
         <button class="momo-btn momo-btn--sm momo-btn--ghost sidebar-btn" type="button" onclick={revealDatabase} disabled={!info}>在文件夹中显示</button>
@@ -393,7 +378,7 @@
               保存 <kbd>Ctrl S</kbd>
             </button>
           {/if}
-          <button class="momo-btn momo-btn--sm" type="button" onclick={exportDatabase} disabled={!info}>导出</button>
+          <button class="momo-btn momo-btn--sm" type="button" onclick={openExportDialog} disabled={!info}>导出</button>
           <button class="momo-btn momo-btn--sm momo-btn--ghost" type="button" onclick={openDatabaseDialog}>打开…</button>
         </div>
       </header>
@@ -456,6 +441,17 @@
       } else {
         showToast(`已生成 ${fileName(result.path)}（${formatBytes(result.size)}）`);
       }
+    }}
+  />
+{/if}
+
+{#if exportOpen && info}
+  <ExportDialog
+    {info}
+    onClose={() => (exportOpen = false)}
+    onExported={(path) => {
+      exportOpen = false;
+      showToast(`已导出到 ${fileName(path)}`);
     }}
   />
 {/if}
