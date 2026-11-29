@@ -1,5 +1,6 @@
 import '@scrapbook/ui/styles.css';
 import './app.css';
+import './gift-dialog.css';
 import { mount } from 'svelte';
 import App from './App.svelte';
 

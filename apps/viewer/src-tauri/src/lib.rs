@@ -54,15 +54,46 @@ fn prepare_gift(app: &AppHandle) -> Option<PathBuf> {
 }
 
 fn prepare_gift_from(app: &AppHandle, exe: &Path) -> Option<PathBuf> {
-    let info = match gift::inspect_gift(exe) {
-        Ok(Some(info)) => info,
-        Ok(None) => return None,
+    match gift::inspect_gift(exe) {
+        Ok(Some(info)) => prepare_embedded_gift(app, exe, info),
+        Ok(None) => prepare_bundled_gift(exe),
         Err(error) => {
             eprintln!("[gift] 读取礼品失败：{error:#}");
-            return None;
+            None
         }
-    };
+    }
+}
 
+/// macOS .app 礼品：数据库放在 Contents/Resources/gift.scrapbook；
+/// 也兼容「文件夹里放一个阅读器 + gift.scrapbook」的 Windows 绿色礼品。
+fn prepare_bundled_gift(exe: &Path) -> Option<PathBuf> {
+    let dir = exe.parent()?;
+
+    let sibling = dir.join("gift.scrapbook");
+    if sibling.is_file() {
+        return Some(sibling);
+    }
+
+    let contents = dir.parent()?;
+    let resources = contents.join("Resources").join("gift.scrapbook");
+    if resources.is_file() {
+        return Some(resources);
+    }
+
+    let app = contents.parent()?;
+    let folder = app.parent()?.join("gift.scrapbook");
+    if folder.is_file() {
+        return Some(folder);
+    }
+
+    None
+}
+
+fn prepare_embedded_gift(
+    app: &AppHandle,
+    exe: &Path,
+    info: gift::GiftInfo,
+) -> Option<PathBuf> {
     let cache_root = app.path().app_cache_dir().ok()?;
     let cache_dir = cache_root.join("gifts");
     fs::create_dir_all(&cache_dir).ok()?;

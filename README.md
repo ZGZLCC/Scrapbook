@@ -41,7 +41,7 @@ Studio 里没有「编译成品」按钮——成品就是阅读器，内容就�
 3. 新建相册、添加照片、写正文；
 4. 点「导出数据库」，得到一份干净的 `.scrapbook`；
 5. 双击它，或用 **Scrapbook** 打开。
-6. 想送一整本相册：Studio 侧栏点「制作礼品 exe」，得到一个 `<名字>.exe`，发这一个文件就够了。
+6. 想送一整本相册：Studio 侧栏点「制作礼品包」，选 Windows 或 macOS 格式；图标可以用封面或导入图片。
 
 Windows 需要 WebView2。Windows 10/11 一般已自带；如果启动报缺少 WebView2，安装微软的 Evergreen Runtime 即可。
 
@@ -57,12 +57,20 @@ macOS 包在 GitHub Actions 里构建，产物是 `.dmg`：
 
 ## 礼品模式
 
-Studio 侧栏「制作礼品 exe」会把当前数据库、阅读器和一张封面图标合成一个 `<名字>.exe`：
+Studio 侧栏「制作礼品包」可以把当前数据库、阅读器和图标打包成两种格式：
 
-- 对方双击就打开整本相册，不需要装阅读器，也不会看到数据库切换菜单。
-- 第一次打开会把数据库解到本机缓存（大小约等于数据库），之后直接复用；删掉缓存或换电脑会重新解一次。
-- 文件是普通 Windows exe；名字在保存时改，运行后的窗口/任务栏图标用相册封面。
-- 目前只支持 Windows 单文件；macOS 的 `.app` 礼品包还没做，文件图标也仍是 Scrapbook 阅读器的图标（PE 资源后续再做）。
+| 格式 | 产物 | 适用 |
+| --- | --- | --- |
+| Windows | 单个 `<名字>.exe` | 发给 Windows 用户，双击即看 |
+| macOS | `<名字>.zip`，里面是改好名字/图标的 `.app` | 发给 macOS 用户，解压后右键打开一次 |
+
+- **图标**：默认用数据库封面；也可以导入 JPG / PNG / WebP，自动裁成方形并生成 Windows ICO / macOS ICNS。
+- **名字**：Windows 是 exe 文件名 + 窗口标题；macOS 会同时改 `.app` 文件名、`Info.plist` 里的应用名和 Bundle ID。
+- **Windows 单文件**：数据库追加在 exe 后面，第一次打开解到本机缓存（约等于数据库大小），之后复用；运行后的窗口/任务栏图标用封面。
+- **macOS zip**：数据库放进 `.app/Contents/Resources/gift.scrapbook`，改完图标后做 ad-hoc 重新签名，再打 zip。对方解压后右键 App →「打开」，之后可以正常双击。
+- 两个系统都可以选两种格式。生成 macOS 礼品需要一份 macOS 版 `Scrapbook.app` 作为模板：在 Mac 上会自动找 `/Applications/Scrapbook.app`；在 Windows 上首次选择 macOS 构建产物里的 `.app`（或包含它的 zip）即可，路径会记住。
+- 生成 Windows 礼品需要一份 `scrapbook-viewer.exe` 模板：Windows 上自动找已安装阅读器；macOS 上首次选择即可。
+- 在非 Windows 上生成 Windows 礼品时，PE 文件图标不会改（运行后的窗口图标仍然会用封面）；建议 Windows 礼品在 Windows 上生成。macOS 礼品在 Windows 上也能完整改图标、改名字和签名。
 
 ## 功能和边界
 
@@ -91,8 +99,7 @@ Studio 侧栏「制作礼品 exe」会把当前数据库、阅读器和一张封
 - HEIC / AVIF 导入（第一版支持 JPG / PNG / WebP；第二版接 Windows WIC 和 macOS `sips`）
 - 全文搜索、归档页、目录、友链
 - 暗色模式
-- 礼品模式的 macOS `.app` 包（目前只做 Windows 单文件 exe）
-- 礼品 exe 的文件图标仍是 Scrapbook 阅读器；运行后的窗口/任务栏图标会用相册封面。要改文件图标需要写 PE 资源，后续再加。
+- 在非 Windows 主机上给 Windows 礼品改 PE 文件图标（窗口/任务栏图标仍然会改）
 
 ## 数据格式
 
@@ -196,7 +203,7 @@ dev-data/         真实测试数据（忽略）
 - 前端 JS：Viewer 约 78 KB gzip，Studio 约 85 KB gzip
 - 字体：不打包，使用系统宋体 / 苹方，保持轻量（Windows 用 SimSun/微软雅黑，macOS 用 Songti SC/PingFang SC）
 - 数据库：608 张照片约 **274 MB**
-- 礼品 exe：阅读器 + 数据库 + 封面图标，测试库约 **300 MB**
+- 礼品包：Windows exe ≈ 阅读器 + 数据库；macOS zip ≈ `.app` + 数据库，压缩后略小
 
 ## 隐私
 

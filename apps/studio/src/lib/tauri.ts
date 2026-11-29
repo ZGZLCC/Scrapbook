@@ -33,10 +33,27 @@ export interface AddHomePhotosResult {
   errors: string[];
 }
 
+export interface GiftOptions {
+  format: 'windows' | 'macos' | string;
+  destination: string;
+  name: string;
+  iconPath?: string | null;
+  template?: string | null;
+}
+
 export interface GiftResult {
   path: string;
   size: number;
-  viewer: string;
+  format: string;
+  iconApplied: boolean;
+  template: string;
+  warning?: string | null;
+}
+
+export interface GiftTemplates {
+  platform: string;
+  windows: string | null;
+  macos: string | null;
 }
 
 export const isTauri =
@@ -77,7 +94,9 @@ export const api = {
     invoke<void>('reorder_home_photos', { ids }),
   exportDatabase: (destination: string) =>
     invoke<void>('export_database', { destination }),
-  createGift: (destination: string, viewerPath?: string) =>
-    invoke<GiftResult>('create_gift', { destination, viewerPath }),
+  createGift: (options: GiftOptions) => invoke<GiftResult>('create_gift', { options }),
+  giftTemplates: () => invoke<GiftTemplates>('gift_templates'),
+  giftIconPreview: (iconPath?: string | null) =>
+    invoke<number[]>('gift_icon_preview', { iconPath }),
   reveal: () => invoke<void>('reveal_database'),
 };

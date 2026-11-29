@@ -3,23 +3,21 @@
 
 use std::collections::HashSet;
 use std::fs;
-use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use anyhow::Result as AnyResult;
-use image::{DynamicImage, ImageFormat, Rgba, RgbaImage};
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use tauri::http::{Request, Response};
 use tauri::{AppHandle, Manager, State};
 
 use scrapbook_core::db as core_db;
-use scrapbook_core::gift;
 use scrapbook_core::images::{process_image, ProcessOptions};
 use scrapbook_core::models::{
     AlbumDetail, AlbumDraft, AlbumSummary, HomePhoto, Photo, ScrapbookInfo, Settings,
 };
+
+mod gift_build;
 
 #[derive(Default)]
 pub struct StudioState {
@@ -59,14 +57,6 @@ pub struct AddPhotosResult {
 pub struct AddHomePhotosResult {
     pub added: Vec<HomePhoto>,
     pub errors: Vec<String>,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct GiftResult {
-    pub path: String,
-    pub size: u64,
-    pub viewer: String,
 }
 
 fn to_err(error: impl std::fmt::Display) -> String {
@@ -347,161 +337,28 @@ fn reveal_database(app: AppHandle, state: State<'_, StudioState>) -> Result<(), 
         .map_err(|error| error.to_string())
 }
 
-/// 礼品模式：Viewer 副本 + 数据库 + 256px 图标，合成一个可双击的 exe。
 #[tauri::command]
 fn create_gift(
-    destination: String,
-    viewer_path: Option<String>,
+    options: gift_build::GiftOptions,
+    app: AppHandle,
     state: State<'_, StudioState>,
-) -> Result<GiftResult, String> {
+) -> Result<gift_build::GiftResult, String> {
+    with_session(&state, |session| gift_build::create(&session.conn, &options, &app))
+}
+
+#[tauri::command]
+fn gift_templates(app: AppHandle) -> gift_build::GiftTemplates {
+    gift_build::templates(&app)
+}
+
+#[tauri::command]
+fn gift_icon_preview(
+    icon_path: Option<String>,
+    state: State<'_, StudioState>,
+) -> Result<Vec<u8>, String> {
     with_session(&state, |session| {
-        let viewer = match viewer_path {
-            Some(path) if Path::new(&path).is_file() => PathBuf::from(path),
-            _ => find_viewer_exe().ok_or_else(|| {
-                "找不到 Scrapbook 阅读器。请先安装阅读器，或把 SCRAPBOOK_VIEWER_EXE 指向 scrapbook-viewer.exe"
-                    .to_string()
-            })?,
-        };
-
-        let temp = std::env::temp_dir().join(format!(
-            "scrapbook-gift-{}.scrapbook",
-            std::process::id()
-        ));
-        let _ = fs::remove_file(&temp);
-
-        let result = (|| -> Result<GiftResult, String> {
-            core_db::export_database(&session.conn, &temp).map_err(to_err)?;
-            let icon = make_gift_icon(&session.conn).map_err(to_err)?;
-            let id = gift::hash_file(&temp).map_err(to_err)?;
-            let settings = core_db::read_settings(&session.conn).map_err(to_err)?;
-            let manifest = gift::GiftManifest {
-                format: gift::GIFT_FORMAT,
-                id,
-                title: settings.title,
-                subtitle: settings.subtitle,
-                created_at: core_db::now(),
-            };
-
-            let mut destination = PathBuf::from(&destination);
-            if destination
-                .extension()
-                .and_then(|value| value.to_str())
-                .map(|value| value.eq_ignore_ascii_case("exe"))
-                != Some(true)
-            {
-                destination.set_extension("exe");
-            }
-
-            gift::write_gift(&destination, &viewer, &manifest, &icon, &temp).map_err(to_err)?;
-            let size = fs::metadata(&destination)
-                .map(|meta| meta.len())
-                .unwrap_or(0);
-            Ok(GiftResult {
-                path: destination.to_string_lossy().to_string(),
-                size,
-                viewer: viewer.to_string_lossy().to_string(),
-            })
-        })();
-
-        let _ = fs::remove_file(&temp);
-        result
+        gift_build::preview(&session.conn, icon_path.as_deref()).map_err(to_err)
     })
-}
-
-fn make_gift_icon(conn: &Connection) -> AnyResult<Vec<u8>> {
-    let hash = core_db::list_home_photos(conn)?
-        .into_iter()
-        .next()
-        .map(|photo| photo.blob_hash)
-        .or_else(|| {
-            core_db::list_albums(conn, true)
-                .ok()
-                .and_then(|albums| albums.into_iter().find_map(|album| album.cover_hash))
-        });
-
-    let image = hash
-        .and_then(|hash| core_db::read_image(conn, &hash, core_db::ImageSize::Full).ok())
-        .and_then(|bytes| image::load_from_memory(&bytes).ok())
-        .map(square_crop)
-        .unwrap_or_else(default_gift_icon);
-
-    let resized = image.resize_exact(256, 256, image::imageops::FilterType::Lanczos3);
-    let mut cursor = Cursor::new(Vec::new());
-    DynamicImage::ImageRgba8(resized.to_rgba8()).write_to(&mut cursor, ImageFormat::Png)?;
-    Ok(cursor.into_inner())
-}
-
-fn square_crop(image: DynamicImage) -> DynamicImage {
-    let (width, height) = (image.width(), image.height());
-    let size = width.min(height);
-    image.crop_imm((width - size) / 2, (height - size) / 2, size, size)
-}
-
-fn default_gift_icon() -> DynamicImage {
-    let size = 512u32;
-    let mut image = RgbaImage::new(size, size);
-    for y in 0..size {
-        let ratio = y as f32 / (size - 1) as f32;
-        for x in 0..size {
-            let dx = x as f32 - size as f32 * 0.62;
-            let dy = y as f32 - size as f32 * 0.34;
-            let glow = (1.0 - (dx * dx + dy * dy).sqrt() / (size as f32 * 0.3))
-                .clamp(0.0, 1.0)
-                .powf(1.7);
-            let r = (246.0 * (1.0 - ratio) + 118.0 * ratio + glow * 40.0).clamp(0.0, 255.0);
-            let g = (205.0 * (1.0 - ratio) + 150.0 * ratio + glow * 32.0).clamp(0.0, 255.0);
-            let b = (170.0 * (1.0 - ratio) + 186.0 * ratio + glow * 20.0).clamp(0.0, 255.0);
-            image.put_pixel(x, y, Rgba([r as u8, g as u8, b as u8, 255]));
-        }
-    }
-    DynamicImage::ImageRgba8(image)
-}
-
-fn find_viewer_exe() -> Option<PathBuf> {
-    if let Ok(value) = std::env::var("SCRAPBOOK_VIEWER_EXE") {
-        let path = PathBuf::from(value);
-        if path.is_file() && viewer_supports_gift(&path) {
-            return Some(path);
-        }
-    }
-
-    let mut candidates = Vec::new();
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(dir) = exe.parent() {
-            if let Some(parent) = dir.parent() {
-                candidates.push(parent.join("release").join("scrapbook-viewer.exe"));
-                candidates.push(parent.join("release").join("Scrapbook.exe"));
-                candidates.push(parent.join("Scrapbook").join("scrapbook-viewer.exe"));
-                candidates.push(parent.join("Scrapbook").join("Scrapbook.exe"));
-            }
-            candidates.push(dir.join("scrapbook-viewer.exe"));
-            candidates.push(dir.join("Scrapbook.exe"));
-        }
-    }
-    if let Ok(local) = std::env::var("LOCALAPPDATA") {
-        let base = PathBuf::from(local);
-        candidates.push(base.join("Scrapbook").join("scrapbook-viewer.exe"));
-        candidates.push(base.join("Scrapbook").join("Scrapbook.exe"));
-    }
-    if let Ok(program) = std::env::var("PROGRAMFILES") {
-        let base = PathBuf::from(program);
-        candidates.push(base.join("Scrapbook").join("scrapbook-viewer.exe"));
-    }
-
-    candidates
-        .into_iter()
-        .find(|path| path.is_file() && viewer_supports_gift(path))
-}
-
-/// 旧版阅读器不认识礼品 payload；用二进制里的 magic 判断，避免拿旧 exe 生成坏礼品。
-fn viewer_supports_gift(path: &Path) -> bool {
-    fs::read(path)
-        .map(|bytes| {
-            bytes
-                .windows(b"SCRAPBOOKGIFT01".len())
-                .any(|window| window == b"SCRAPBOOKGIFT01")
-        })
-        .unwrap_or(false)
 }
 
 fn unique_filename(conn: &Connection, slug: &str, original: &str) -> Result<String, String> {
@@ -668,7 +525,9 @@ pub fn run() {
             reorder_home_photos,
             export_database,
             reveal_database,
-            create_gift
+            create_gift,
+            gift_templates,
+            gift_icon_preview
         ])
         .run(tauri::generate_context!())
         .expect("error while running Scrapbook Studio");

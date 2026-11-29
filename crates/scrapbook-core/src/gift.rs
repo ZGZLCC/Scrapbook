@@ -112,9 +112,6 @@ pub fn write_gift(
     if !viewer_exe.is_file() {
         bail!("找不到阅读器可执行文件：{}", viewer_exe.display());
     }
-    if !database.is_file() {
-        bail!("找不到数据库：{}", database.display());
-    }
     if destination == viewer_exe {
         bail!("不能覆盖正在运行的阅读器");
     }
@@ -125,8 +122,21 @@ pub fn write_gift(
         fs::remove_file(destination)
             .with_context(|| format!("无法覆盖 {}", destination.display()))?;
     }
-
     fs::copy(viewer_exe, destination).with_context(|| "复制阅读器失败")?;
+    append_gift(destination, manifest, icon, database)
+}
+
+/// 在已经复制好的阅读器 exe 末尾追加礼品 payload。
+/// 单独拆出来是为了让 Windows 端在追加前修改 PE 图标资源。
+pub fn append_gift(
+    destination: &Path,
+    manifest: &GiftManifest,
+    icon: &[u8],
+    database: &Path,
+) -> Result<()> {
+    if !database.is_file() {
+        bail!("找不到数据库：{}", database.display());
+    }
     let manifest_bytes = serde_json::to_vec(manifest)?;
     let database_len = fs::metadata(database)?.len();
 

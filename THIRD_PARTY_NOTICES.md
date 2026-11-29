@@ -19,6 +19,9 @@ Scrapbook 的代码以 MIT 发布。它依赖以下开源项目（大致按用�
 | [kamadak-exif](https://github.com/kamadak/exif-rs) | EXIF 方向 | BSD-2-Clause |
 | [rayon](https://github.com/rayon-rs/rayon) | 并行导入 | MIT / Apache-2.0 |
 | [walkdir](https://github.com/BurntSushi/walkdir) | 目录遍历 | MIT / Unlicense |
+| [apple-codesign](https://github.com/indygreg/apple-platform-rs) | macOS 礼品 ad-hoc 重签名 | MPL-2.0 |
+| [zip](https://github.com/zip-rs/zip2) | macOS 礼品 zip | MIT |
+| [plist](https://github.com/ebarnard/rust-plist) | 修改 macOS Info.plist | MIT |
 
 ## 字体
 
