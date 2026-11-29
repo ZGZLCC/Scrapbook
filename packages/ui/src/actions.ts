@@ -81,7 +81,7 @@ export function masonry(node: HTMLElement) {
     });
     wallObserver.observe(node);
   } else {
-    window.addEventListener('resize', schedule, { passive: true });
+    (window as Window).addEventListener('resize', schedule, { passive: true });
   }
 
   if ('MutationObserver' in window) {

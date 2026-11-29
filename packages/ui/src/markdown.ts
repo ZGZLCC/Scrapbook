@@ -32,6 +32,9 @@ export interface RenderContext {
   resolvePhoto: (filename: string) => PhotoLookup | undefined;
   /** 用 32px 预览图垫底 */
   lqip?: boolean;
+  [key: string]: any;
+  [key: number]: any;
+  [key: symbol]: any;
 }
 
 const md = new MarkdownIt({
@@ -131,14 +134,14 @@ addInlineMarker('++', 'sb_underline');
 // ---------------------------------------------------------------------------
 
 function figureFromToken(token: Token, ctx: RenderContext): string {
-  const src = token.attrGet('src') ?? '';
-  const title = token.attrGet('title') ?? '';
+  const src = String(token.attrGet('src') ?? '');
+  const title = String(token.attrGet('title') ?? '');
   return imageFigure(token.content, src, title, ctx);
 }
 
 md.renderer.rules.image = (tokens, idx, _options, env) => {
   const token = tokens[idx];
-  const src = token.attrGet('src') ?? '';
+  const src = String(token.attrGet('src') ?? '');
   const external = /^https?:\/\//i.test(src);
   const photo = external ? undefined : ctxEnv(env).resolvePhoto(normalizeRef(src));
   if (!photo && !external) {
@@ -150,7 +153,7 @@ md.renderer.rules.image = (tokens, idx, _options, env) => {
     `<img src="${esc(url)}" alt="${esc(token.content)}"` +
     (photo ? ` width="${photo.width}" height="${photo.height}"` : '') +
     (photo ? ` style="background-color:${esc(photo.color)}"` : '') +
-    (title ? ` title="${esc(title)}"` : '') +
+    (title ? ` title="${esc(String(title))}"` : '') +
     ` loading="lazy" decoding="async" />`
   );
 };
@@ -189,7 +192,7 @@ const defaultLinkOpen =
   ((tokens, idx, options, _env, self) => self.renderToken(tokens, idx, options));
 
 md.renderer.rules.link_open = (tokens, idx, options, env, self) => {
-  const href = tokens[idx].attrGet('href') ?? '';
+  const href = String(tokens[idx].attrGet('href') ?? '');
   if (/^https?:\/\//i.test(href)) {
     tokens[idx].attrSet('target', '_blank');
     tokens[idx].attrSet('rel', 'noreferrer noopener');
