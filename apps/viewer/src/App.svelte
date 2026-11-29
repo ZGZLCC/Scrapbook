@@ -280,18 +280,22 @@
       </div>
     </main>
   {:else if mode === 'home' && settings}
-    <HomeView
-      {settings}
-      albums={pageAlbums}
-      {homePhotos}
-      {imageUrl}
-      page={safePage}
-      {totalPages}
-      onOpenAlbum={openAlbum}
-      onPageChange={changePage}
-    />
+    {#key info?.path}
+      <HomeView
+        {settings}
+        albums={pageAlbums}
+        {homePhotos}
+        {imageUrl}
+        page={safePage}
+        {totalPages}
+        onOpenAlbum={openAlbum}
+        onPageChange={changePage}
+      />
+    {/key}
   {:else if mode === 'album' && detail && settings}
-    <AlbumView {detail} {settings} {imageUrl} onBack={backToWall} onOpenAlbum={openAlbum} />
+    {#key detail.album.slug}
+      <AlbumView {detail} {settings} {imageUrl} onBack={backToWall} onOpenAlbum={openAlbum} />
+    {/key}
   {:else if mode === 'loading'}
     <div class="boot">
       <span class="boot-dot"></span>

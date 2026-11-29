@@ -243,7 +243,10 @@ function renderCollage(lines: string[], ctx: RenderContext, columns: number): st
     );
   }
 
-  const resolvedColumns = items.length <= 1 ? 1 : Math.min(4, Math.max(1, columns || items.length));
+  const resolvedColumns =
+    items.length <= 1
+      ? 1
+      : Math.min(4, Math.max(1, Math.min(columns || items.length, items.length)));
   const looseHtml = loose.length
     ? `<p class="collage-note">${loose.map((line) => md.renderInline(line, ctx)).join('<br />')}</p>`
     : '';
