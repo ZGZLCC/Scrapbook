@@ -49,7 +49,16 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Prepare bundled ffmpeg (Windows)
-        run: pnpm ffmpeg:prepare
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install ffmpeg -y --no-progress
+          $exe = Get-ChildItem 'C:\ProgramData\chocolatey\lib\ffmpeg' -Recurse -Filter ffmpeg.exe |
+            Sort-Object Length -Descending | Select-Object -First 1
+          if (-not $exe) { throw 'ffmpeg.exe not found after choco install' }
+          New-Item -ItemType Directory -Force apps/studio/src-tauri/resources | Out-Null
+          Copy-Item $exe.FullName apps/studio/src-tauri/resources/ffmpeg.exe
+          Get-Item apps/studio/src-tauri/resources/ffmpeg.exe | Select-Object Length
 
       - name: Build Viewer
         shell: bash
