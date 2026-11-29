@@ -1,6 +1,6 @@
 // 准备 Studio 内置的 ffmpeg。
 // Windows：复制 PATH 里的 ffmpeg.exe，或下载 BtbN/Gyan 构建。
-// macOS：从 ffmpeg-static 下载 arm64 + x64，lipo 合成 universal 二进制。
+// macOS：只做 Apple Silicon（arm64），下载 ffmpeg-static 的 darwin-arm64。
 
 import { execFileSync } from 'node:child_process';
 import {
@@ -48,12 +48,17 @@ if (process.platform === 'darwin') {
   };
 
   const arm64 = await grab('arm64');
-  const x64 = await grab('x64');
-  execFileSync('lipo', ['-create', arm64, x64, '-output', destination]);
+  copyFileSync(arm64, destination);
   chmodSync(destination, 0o755);
-  console.log(execFileSync('lipo', ['-info', destination], { encoding: 'utf8' }).trim());
+  try {
+    execFileSync('codesign', ['--force', '--sign', '-', destination]);
+    console.log('[ffmpeg] 已 ad-hoc 签名');
+  } catch (error) {
+    console.warn(`[ffmpeg] codesign 跳过：${error.message}`);
+  }
+  console.log(execFileSync('file', [destination], { encoding: 'utf8' }).trim());
   rmSync(cache, { recursive: true, force: true });
-  console.log(`[ffmpeg] 已生成 universal 二进制：${destination}`);
+  console.log(`[ffmpeg] 已生成 arm64 二进制：${destination}`);
   process.exit(0);
 }
 

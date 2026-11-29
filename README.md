@@ -47,11 +47,13 @@ Windows 需要 WebView2。Windows 10/11 一般已自带；如果启动报缺少 
 
 ### macOS
 
-macOS 包在 GitHub Actions 里构建，产物是 `.dmg`：
+macOS 包在 GitHub Actions 里构建，**只支持 Apple Silicon（M 系列）**，产物是 `.dmg`：
 
 1. 仓库 Actions → **Build Scrapbook** → Run workflow；
-2. 下载 `scrapbook-macos` artifact，解压得到两个 dmg；
+2. 下载 `scrapbook-macos-arm64` artifact，解压得到两个 dmg（阅读器和 Studio）；
 3. 打开 dmg，把 App 拖进「应用程序」。
+
+Intel Mac 不提供构建；如果以后需要，再加一个 `x86_64-apple-darwin` 的单独 dmg。
 
 项目默认 ad-hoc 签名，没有 Apple 开发者账号。首次打开如果被 Gatekeeper 拦住：右键 App →「打开」→ 再确认一次。
 
@@ -98,8 +100,8 @@ Studio 侧栏「制作礼品包」可以把当前数据库、阅读器和图标�
 **ffmpeg**
 
 - **Windows Studio 安装包已内置 ffmpeg**（约 98 MB，位于安装目录的 `resources/ffmpeg.exe`）。
-- **macOS Studio 也已经内置**：CI 会下载 arm64 + x64 两份 ffmpeg-static，`lipo` 合成 universal 二进制放进 `resources/ffmpeg`。Intel 和 Apple Silicon 都不需要另装。
-- 源码构建：`pnpm app:build:studio` 会先运行 `pnpm ffmpeg:prepare`；Windows 优先复制 PATH 里的 `ffmpeg.exe`，macOS 下载并 `lipo` 合成。二进制不进 git。
+- **macOS Studio 也已经内置**：CI 下载 arm64 的 ffmpeg-static，放进 `resources/ffmpeg`。Apple Silicon 不需要另装。
+- 源码构建：`pnpm app:build:studio` 会先运行 `pnpm ffmpeg:prepare`；Windows 优先复制 PATH 里的 `ffmpeg.exe`，macOS 下载 arm64 二进制。二进制不进 git。
 - macOS 上如果内置 ffmpeg 不带 HEIC 解码，会自动退回系统 `sips` 解 HEIC/AVIF。
 - 随包附带的 `ffmpeg-LICENSE.txt`（Windows 还包括 `ffmpeg-README.txt`）在 `resources/` 里。
 
@@ -165,7 +167,7 @@ pnpm app:build:viewer:portable
 pnpm app:build:studio:portable
 ```
 
-macOS 包必须在 macOS 上构建，仓库自带的 GitHub Actions 会出 universal dmg。
+macOS 包必须在 macOS 上构建，仓库自带的 GitHub Actions 会出 Apple Silicon（arm64）dmg。
 
 ### 导入 Momo 测试数据
 

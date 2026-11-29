@@ -22,9 +22,9 @@ jobs:
             target: ""
             bundles: nsis
           - os: macos-latest
-            label: macOS (universal)
-            artifact: macos
-            target: universal-apple-darwin
+            label: macOS (Apple Silicon)
+            artifact: macos-arm64
+            target: aarch64-apple-darwin
             bundles: dmg
 
     runs-on: ${{ matrix.os }}
@@ -41,7 +41,7 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.os == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || 'x86_64-pc-windows-msvc' }}
+          targets: ${{ matrix.os == 'macos-latest' && 'aarch64-apple-darwin' || 'x86_64-pc-windows-msvc' }}
 
       - uses: swatinem/rust-cache@v2
 
