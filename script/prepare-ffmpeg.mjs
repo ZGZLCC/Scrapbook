@@ -72,11 +72,29 @@ async function download(url, file) {
 }
 
 let source = findOnPath();
+if (source) {
+  // Chocolatey 的 ffmpeg.exe 是 shim，不是真正的二进制；不要把它打进安装包。
+  if (statSync(source).size < 1_000_000) source = null;
+}
 if (!source) {
   const zip = path.join(tmpdir(), `scrapbook-ffmpeg-${Date.now()}.zip`);
   const extract = path.join(tmpdir(), `scrapbook-ffmpeg-${Date.now()}`);
   mkdirSync(extract, { recursive: true });
-  await download('https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip', zip);
+  const urls = [
+    'https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip',
+    'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip',
+  ];
+  let downloaded = false;
+  for (const url of urls) {
+    try {
+      await download(url, zip);
+      downloaded = true;
+      break;
+    } catch (error) {
+      console.warn(`[ffmpeg] 下载失败：${error.message}`);
+    }
+  }
+  if (!downloaded) throw new Error('无法下载 ffmpeg，请手动放到 apps/studio/src-tauri/resources/');
   execFileSync('powershell.exe', [
     '-NoProfile',
     '-Command',
