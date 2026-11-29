@@ -1,0 +1,163 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  height: 100%;
+  background-color: var(--bg-color);
+  color-scheme: light;
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  min-height: 100%;
+  background-color: var(--bg-color);
+  color: var(--text-color);
+  font-family: var(--momo-font-serif);
+  font-size: var(--momo-font-size-base);
+  line-height: var(--momo-leading-normal);
+  overflow-y: scroll;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+body.is-locked {
+  overflow: hidden;
+}
+
+img {
+  max-width: 100%;
+  display: block;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+a {
+  color: inherit;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+::selection {
+  background-color: var(--selection-bg-color);
+  color: var(--selection-text-color);
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--scrollbar-track);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border-radius: 999px;
+  border: 2px solid var(--scrollbar-track);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
+}
+
+#app {
+  min-height: 100vh;
+}
+
+.site-root {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  min-height: 100svh;
+}
+
+.page-shell {
+  width: var(--page-width);
+  margin-inline: auto;
+}
+
+.page-main {
+  position: relative;
+  padding-top: calc(var(--header-h) + var(--momo-space-6));
+  padding-bottom: var(--momo-space-9);
+  flex: 1 0 auto;
+}
+
+.page-main--hero {
+  padding-top: var(--momo-space-8);
+}
+
+.press {
+  transition:
+    transform var(--momo-t-base) var(--momo-ease-pop),
+    background-color var(--momo-t-fast) var(--momo-ease-out),
+    color var(--momo-t-fast) var(--momo-ease-out),
+    border-color var(--momo-t-fast) var(--momo-ease-out),
+    opacity var(--momo-t-fast) var(--momo-ease-out);
+}
+
+.press:active {
+  transform: scale(0.96);
+  transition-duration: var(--momo-t-press);
+}
+
+/* 入场动画：Svelte 的 reveal action 负责加 .is-revealed */
+@media (scripting: enabled) {
+  [data-reveal] {
+    transition-property: opacity, transform;
+    transition-duration: var(--momo-t-reveal);
+    transition-delay: var(--reveal-delay, 0ms);
+    transition-timing-function: var(--momo-ease-out);
+  }
+
+  [data-reveal]:not(.is-revealed) {
+    opacity: 0;
+  }
+
+  [data-reveal='pop']:not(.is-revealed) {
+    transform: translate3d(0, var(--momo-rise-card), 0) scale(0.96);
+    transition-timing-function: var(--momo-ease-pop);
+  }
+
+  [data-reveal].is-revealed {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  [data-reveal],
+  [data-reveal].is-revealed {
+    transition: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}
+
+.no-aos [data-reveal],
+.no-aos [data-reveal].is-revealed {
+  transition: none !important;
+  opacity: 1 !important;
+  transform: none !important;
+}

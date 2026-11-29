@@ -1,0 +1,200 @@
+/* 首页开屏：整屏照片 + 定时轮播，滚动时标题落回、照片淡出 */
+
+html {
+  --photo-p: 1;
+}
+
+html:has(.hero) {
+  --photo-p: 0;
+  --photo-pos: 0;
+}
+
+.hero-layer {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  background: #1b1b1d;
+  opacity: calc(1 - var(--photo-p, 1) * 0.92);
+}
+
+.hero-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transform: scale(1.045);
+  transition:
+    opacity 1.15s var(--momo-ease-out),
+    transform 9s linear;
+  will-change: opacity, transform;
+}
+
+.hero-photo.is-front {
+  opacity: 1;
+  transform: scale(1.085);
+}
+
+.hero-photo.is-back {
+  opacity: 0;
+}
+
+.hero-shade {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(
+      180deg,
+      rgb(0 0 0 / calc(var(--hero-mask, 0.45) + 0.08)),
+      rgb(0 0 0 / calc(var(--hero-mask, 0.45) * 0.55)) 40%,
+      rgb(0 0 0 / calc(var(--hero-mask, 0.45) * 0.8))
+    );
+  opacity: calc(1 - var(--photo-p, 0));
+}
+
+.hero {
+  position: relative;
+  height: 100svh;
+  min-height: 520px;
+  display: grid;
+  place-items: center;
+}
+
+.hero-copy {
+  position: relative;
+  z-index: 1;
+  padding: 0 var(--momo-space-6);
+  text-align: center;
+  max-width: var(--page-width);
+  transform: translateY(calc(var(--photo-pos, 0) * -70px));
+  opacity: clamp(0, calc(1 - var(--photo-p, 0) * 1.45), 1);
+}
+
+.hero-copy h1 {
+  margin: 0;
+  font-family: var(--momo-font-display);
+  font-size: calc(clamp(2.5rem, 6vw, 4.5rem) * (1 - var(--photo-p, 0) * 0.62));
+  font-weight: var(--momo-font-weight-bold);
+  letter-spacing: 0.02em;
+  color: color-mix(in srgb, #fff calc((1 - var(--photo-p, 0)) * 100%), var(--text-color));
+  text-shadow:
+    0 1px 3px rgb(0 0 0 / calc(0.4 * (1 - var(--photo-p, 0)))),
+    0 2px 24px rgb(0 0 0 / calc(0.5 * (1 - var(--photo-p, 0))));
+  animation: hero-rise 1s 0.05s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.hero-copy p {
+  margin: var(--momo-space-4) 0 0;
+  font-family: var(--momo-font-sans);
+  font-size: calc(clamp(1rem, 2vw, 1.35rem) * (1 - var(--photo-p, 0) * 0.34));
+  color: color-mix(
+    in srgb,
+    rgb(255 255 255 / 0.9) calc((1 - var(--photo-p, 0)) * 100%),
+    var(--text-color-70)
+  );
+  text-shadow:
+    0 1px 3px rgb(0 0 0 / calc(0.35 * (1 - var(--photo-p, 0)))),
+    0 2px 18px rgb(0 0 0 / calc(0.45 * (1 - var(--photo-p, 0))));
+  animation: hero-rise 1s 0.18s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@keyframes hero-rise {
+  from {
+    opacity: 0;
+    transform: translateY(26px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.hero-arrow {
+  position: absolute;
+  left: 50%;
+  bottom: clamp(22px, 5svh, 46px);
+  width: 44px;
+  height: 44px;
+  transform: translateX(-50%);
+  display: grid;
+  place-items: center;
+  border: 1px solid rgb(255 255 255 / 0.34);
+  border-radius: var(--momo-radius-pill);
+  background: rgb(0 0 0 / 0.14);
+  color: #fff;
+  opacity: clamp(0, calc(1 - var(--photo-p, 0) * 2.2), 1);
+  transition:
+    background-color var(--momo-t-fast) var(--momo-ease-out),
+    border-color var(--momo-t-fast) var(--momo-ease-out);
+}
+
+.hero-arrow svg {
+  width: 20px;
+  height: 20px;
+  animation: hero-arrow-breathe 2.4s ease-in-out infinite;
+}
+
+@keyframes hero-arrow-breathe {
+  0%,
+  100% {
+    transform: translateY(-2px);
+    opacity: 0.85;
+  }
+  50% {
+    transform: translateY(3px);
+    opacity: 1;
+  }
+}
+
+.hero-arrow:hover {
+  background: rgb(0 0 0 / 0.3);
+  border-color: rgb(255 255 255 / 0.6);
+}
+
+.hero-arrow:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+html:has(.hero) .site-header {
+  color: color-mix(in srgb, #fff calc((1 - var(--photo-p, 0)) * 100%), var(--text-color));
+}
+
+html:has(.hero) .site-header .header-btn:hover {
+  background-color: color-mix(
+    in srgb,
+    #fff calc((1 - var(--photo-p, 0)) * 20%),
+    var(--surface-color-hover)
+  );
+}
+
+html:has(.hero) .site-title-sub {
+  color: color-mix(
+    in srgb,
+    rgb(255 255 255 / 0.72) calc((1 - var(--photo-p, 0)) * 100%),
+    var(--text-color-70)
+  );
+}
+
+html:has(.hero) .site-header.is-docked {
+  color: var(--text-color);
+}
+
+html:has(.hero) .site-header.is-docked .site-title-sub {
+  color: var(--text-color-70);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-copy h1,
+  .hero-copy p,
+  .hero-arrow svg {
+    animation: none !important;
+  }
+
+  .hero-photo {
+    transition: opacity 200ms ease;
+  }
+}

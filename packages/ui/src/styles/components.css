@@ -1,0 +1,203 @@
+/* 通用组件基类：按钮 / 输入框 / 标签 / 面板。Studio 与 Viewer 共用。 */
+
+.momo-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--momo-space-2);
+  min-height: 36px;
+  padding: 0 var(--momo-space-4);
+  border: 1px solid var(--border-color);
+  border-radius: var(--momo-radius-md);
+  background-color: var(--surface-color);
+  color: var(--text-color);
+  font-family: var(--momo-font-sans);
+  font-size: var(--momo-font-size-md);
+  font-weight: var(--momo-font-weight-medium);
+  line-height: 1;
+  white-space: nowrap;
+  transition:
+    background-color var(--momo-t-fast) var(--momo-ease-out),
+    color var(--momo-t-fast) var(--momo-ease-out),
+    border-color var(--momo-t-fast) var(--momo-ease-out),
+    box-shadow var(--momo-t-fast) var(--momo-ease-out),
+    transform var(--momo-t-base) var(--momo-ease-pop);
+}
+
+.momo-btn:hover {
+  background-color: var(--surface-color-hover);
+  border-color: var(--border-color-strong);
+}
+
+.momo-btn:active {
+  transform: scale(0.97);
+  transition-duration: var(--momo-t-press);
+}
+
+.momo-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--momo-focus-ring);
+}
+
+.momo-btn--primary {
+  background-color: var(--accent-bg);
+  border-color: var(--accent-bg);
+  color: var(--accent-fg);
+}
+
+.momo-btn--primary:hover {
+  background-color: color-mix(in srgb, var(--accent-bg) 88%, var(--text-color));
+  border-color: color-mix(in srgb, var(--accent-bg) 88%, var(--text-color));
+}
+
+.momo-btn--ghost {
+  background-color: transparent;
+  border-color: transparent;
+}
+
+.momo-btn--ghost:hover {
+  background-color: var(--surface-color-hover);
+  border-color: transparent;
+}
+
+.momo-btn--danger {
+  color: #b42318;
+  border-color: #f0c7c2;
+  background-color: #fff7f6;
+}
+
+.momo-btn--danger:hover {
+  background-color: #ffebe8;
+  border-color: #e6a8a0;
+}
+
+.momo-btn--sm {
+  min-height: 28px;
+  padding: 0 var(--momo-space-2);
+  gap: var(--momo-space-1);
+  font-size: var(--momo-font-size-xs);
+}
+
+.momo-btn--lg {
+  min-height: 44px;
+  padding: 0 var(--momo-space-6);
+  font-size: var(--momo-font-size-base);
+}
+
+.momo-btn[disabled],
+.momo-btn[aria-disabled='true'] {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.momo-icon-btn {
+  width: 38px;
+  height: 38px;
+  min-height: 38px;
+  padding: 0;
+  border-radius: var(--momo-radius-md);
+}
+
+.momo-field {
+  width: 100%;
+  padding: var(--momo-space-2) var(--momo-space-3);
+  border: 1px solid var(--border-color);
+  border-radius: var(--momo-radius-md);
+  background-color: var(--surface-color);
+  color: var(--text-color);
+  font-family: var(--momo-font-sans);
+  font-size: var(--momo-font-size-md);
+  line-height: var(--momo-leading-normal);
+  transition: border-color var(--momo-t-fast) var(--momo-ease-out);
+}
+
+.momo-field::placeholder {
+  color: var(--text-color-30);
+}
+
+.momo-field:hover {
+  border-color: var(--border-color-strong);
+}
+
+.momo-field:focus {
+  outline: none;
+  border-color: var(--link-color);
+}
+
+textarea.momo-field {
+  resize: vertical;
+}
+
+.momo-label {
+  display: block;
+  margin-bottom: var(--momo-space-1);
+  font-family: var(--momo-font-sans);
+  font-size: var(--momo-font-size-xs);
+  color: var(--text-color-30);
+  letter-spacing: 0.02em;
+}
+
+.momo-panel {
+  background-color: var(--surface-color);
+  border: 1px solid var(--border-color);
+  border-radius: var(--momo-radius-xl);
+  box-shadow: var(--momo-shadow-lg);
+}
+
+.momo-menu {
+  background-color: var(--surface-color);
+  border: 1px solid var(--border-color);
+  border-radius: var(--momo-radius-lg);
+  box-shadow: var(--momo-shadow-md);
+}
+
+.momo-divider {
+  border: 0;
+  border-top: 1px solid var(--border-color);
+}
+
+.momo-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--momo-space-1);
+  padding: 4px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--momo-radius-sm);
+  background-color: transparent;
+  color: var(--text-color);
+  font-family: var(--momo-font-sans);
+  font-size: var(--momo-font-size-xs);
+  line-height: 1.5;
+}
+
+.momo-chip.is-active {
+  background-color: var(--accent-bg);
+  border-color: var(--accent-bg);
+  color: var(--accent-fg);
+}
+
+.momo-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px var(--momo-space-2);
+  border-radius: var(--momo-radius-xs);
+  background-color: var(--surface-color-hover);
+  border: 1px solid var(--border-color);
+  color: var(--text-color-70);
+  font-family: var(--momo-font-sans);
+  font-size: var(--momo-font-size-xs);
+  line-height: 1.5;
+}
+
+:where(a, button, input, textarea, select, summary):focus-visible {
+  outline: 2px solid var(--link-color);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .momo-btn,
+  .momo-btn:active,
+  .momo-field {
+    transition-duration: 1ms;
+  }
+}

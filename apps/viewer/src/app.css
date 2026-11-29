@@ -1,0 +1,330 @@
+/* Viewer 自己的界面：欢迎页、数据库菜单、加载/错误提示 */
+
+#home-wall {
+  scroll-margin-top: calc(var(--header-h) + 16px);
+}
+
+.home-wall {
+  min-height: 45vh;
+}
+
+/* ---------------- 欢迎页 ---------------- */
+
+.welcome {
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  padding: 48px 24px;
+  background:
+    radial-gradient(900px 460px at 50% -10%, #f1e7d7 0%, transparent 68%),
+    radial-gradient(700px 380px at 90% 110%, #e8eef0 0%, transparent 70%),
+    var(--bg-color);
+}
+
+.welcome-card {
+  width: min(600px, 100%);
+  text-align: center;
+}
+
+.welcome-mark {
+  position: relative;
+  width: 86px;
+  height: 86px;
+  margin: 0 auto 28px;
+}
+
+.welcome-mark span {
+  position: absolute;
+  inset: 0;
+  border-radius: 18px;
+  border: 1px solid #e2d7c7;
+  background: linear-gradient(150deg, #f8ddc6, #b8c9d8);
+  box-shadow: 0 10px 26px rgba(62, 48, 34, 0.13);
+}
+
+.welcome-mark span:nth-child(1) {
+  transform: rotate(-9deg) translate(-9px, 6px);
+  background: linear-gradient(150deg, #dfe6d8, #b7c4b7);
+}
+
+.welcome-mark span:nth-child(2) {
+  transform: rotate(7deg) translate(8px, 3px);
+  background: linear-gradient(150deg, #e6dfea, #b5c0d5);
+}
+
+.welcome-mark span:nth-child(3) {
+  transform: rotate(-2deg);
+  background:
+    radial-gradient(circle at 34% 30%, #fff1d2 0 11%, transparent 12%),
+    linear-gradient(165deg, #f7cfae 0%, #d9b49d 44%, #8da9c2 100%);
+}
+
+.welcome h1 {
+  margin: 0;
+  font-family: var(--momo-font-display);
+  font-size: clamp(2.4rem, 6vw, 3.2rem);
+  font-weight: var(--momo-font-weight-bold);
+  letter-spacing: 0.03em;
+}
+
+.welcome-sub {
+  margin: 10px 0 28px;
+  font-family: var(--momo-font-sans);
+  font-size: var(--momo-font-size-md);
+  color: var(--text-color-70);
+  letter-spacing: 0.04em;
+}
+
+.welcome-hint {
+  margin: 14px 0 0;
+  font-family: var(--momo-font-sans);
+  font-size: var(--momo-font-size-xs);
+  color: var(--text-color-30);
+}
+
+.welcome-hint code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--surface-color-hover);
+  font-family: var(--momo-font-mono);
+}
+
+.welcome-recent {
+  width: 100%;
+  margin-top: 44px;
+  padding-top: 22px;
+  border-top: 1px solid var(--border-color);
+  text-align: left;
+}
+
+.welcome-label {
+  margin-bottom: 8px;
+  font-family: var(--momo-font-sans);
+  font-size: var(--momo-font-size-xs);
+  letter-spacing: 0.12em;
+  color: var(--text-color-30);
+}
+
+.welcome-recent-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--momo-radius-md);
+  background: none;
+  text-align: left;
+  transition:
+    background-color var(--momo-t-fast) var(--momo-ease-out),
+    border-color var(--momo-t-fast) var(--momo-ease-out);
+}
+
+.welcome-recent-item:hover {
+  background: var(--surface-color);
+  border-color: var(--border-color);
+}
+
+.welcome-recent-title {
+  font-family: var(--momo-font-display);
+  font-size: var(--momo-font-size-lg);
+  font-weight: var(--momo-font-weight-bold);
+}
+
+.welcome-recent-path {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-family: var(--momo-font-sans);
+  font-size: var(--momo-font-size-xs);
+  color: var(--text-color-30);
+}
+
+/* ---------------- 数据库菜单 ---------------- */
+
+.db-menu-wrap {
+  position: relative;
+}
+
+.menu-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  border: none;
+  background: transparent;
+  cursor: default;
+}
+
+.db-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 10px);
+  z-index: 61;
+  width: 320px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  color: var(--text-color);
+}
+
+.db-action {
+  padding: 9px 12px;
+  border: none;
+  border-radius: var(--momo-radius-md);
+  background: none;
+  font-family: var(--momo-font-sans);
+  font-size: var(--momo-font-size-md);
+  text-align: left;
+  color: var(--text-color);
+}
+
+.db-action:hover {
+  background: var(--surface-color-hover);
+}
+
+.db-action--muted {
+  color: var(--text-color-30);
+}
+
+.db-menu-label {
+  margin: 10px 12px 4px;
+  font-family: var(--momo-font-sans);
+  font-size: var(--momo-font-size-2xs);
+  letter-spacing: 0.1em;
+  color: var(--text-color-30);
+}
+
+.db-recent {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 8px 12px;
+  border: none;
+  border-radius: var(--momo-radius-md);
+  background: none;
+  text-align: left;
+}
+
+.db-recent:hover {
+  background: var(--surface-color-hover);
+}
+
+.db-recent.is-active {
+  background: var(--accent-soft);
+}
+
+.db-recent-title {
+  font-family: var(--momo-font-sans);
+  font-size: var(--momo-font-size-sm);
+  font-weight: var(--momo-font-weight-semibold);
+  color: var(--text-color);
+}
+
+.db-recent-path {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-family: var(--momo-font-sans);
+  font-size: var(--momo-font-size-2xs);
+  color: var(--text-color-30);
+}
+
+.db-menu-sep {
+  height: 1px;
+  margin: 6px 4px;
+  background: var(--border-color);
+}
+
+/* ---------------- 加载 / 提示 ---------------- */
+
+.boot {
+  min-height: 100svh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--text-color-30);
+  font-family: var(--momo-font-sans);
+  font-size: var(--momo-font-size-md);
+}
+
+.boot-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent-bg);
+  animation: boot-pulse 1.1s ease-in-out infinite;
+}
+
+@keyframes boot-pulse {
+  0%,
+  100% {
+    opacity: 0.3;
+    transform: scale(0.8);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: var(--momo-z-toast);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  max-width: min(760px, 92vw);
+  padding: 10px 14px;
+  border-radius: var(--momo-radius-md);
+  background: #1f1f22;
+  color: #fff;
+  font-family: var(--momo-font-sans);
+  font-size: var(--momo-font-size-sm);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.28);
+}
+
+.toast span {
+  overflow-wrap: anywhere;
+}
+
+.toast button {
+  flex: none;
+  border: none;
+  background: none;
+  color: #fff;
+  opacity: 0.65;
+  font-size: var(--momo-font-size-xs);
+}
+
+.toast button:hover {
+  opacity: 1;
+}
+
+.busy-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: var(--momo-z-toast);
+  width: 100%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--accent-bg), transparent);
+  background-size: 40% 100%;
+  animation: busy-move 1.2s linear infinite;
+}
+
+@keyframes busy-move {
+  from {
+    background-position: -40% 0;
+  }
+  to {
+    background-position: 140% 0;
+  }
+}

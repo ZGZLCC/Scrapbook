@@ -1,0 +1,22 @@
+[package]
+name = "scrapbook-studio"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Scrapbook Studio：相册数据库编辑器"
+
+[lib]
+name = "scrapbook_studio_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+scrapbook-core = { path = "../../../crates/scrapbook-core" }
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+serde = { workspace = true }
+serde_json = { workspace = true }
+rusqlite = { workspace = true }

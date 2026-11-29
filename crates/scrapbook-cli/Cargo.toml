@@ -1,0 +1,19 @@
+[package]
+name = "scrapbook-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Scrapbook 开发工具：导入 Momo、生成 demo 库、检查/导出数据库"
+
+[[bin]]
+name = "scrapbook"
+path = "src/main.rs"
+
+[dependencies]
+scrapbook-core = { path = "../scrapbook-core" }
+anyhow = { workspace = true }
+clap = { version = "4", features = ["derive"] }
+serde_json = { workspace = true }
+rusqlite = { workspace = true }
+image = { workspace = true }
+chrono = { workspace = true }

@@ -1,0 +1,120 @@
+/* ============================================================================
+ * Scrapbook 设计令牌
+ * 视觉沿用 Change：亮色、宋体正文、留白充足、圆角克制。
+ * ========================================================================== */
+
+:root {
+  color-scheme: light;
+
+  /* ---------- 布局 ---------- */
+  --page-width: min(1240px, 92vw);
+  --reading-width: 40rem;
+  --header-h: 60px;
+
+  /* ---------- 颜色 ---------- */
+  --bg-color: #fbfbfb;
+  --surface-color: #ffffff;
+  --surface-color-hover: #eeeeee;
+
+  --text-color: #000000;
+  --text-color-70: #4c4c4c;
+  --text-color-30: #6e6e6e;
+
+  --border-color: #d6d6d6;
+  --border-color-strong: #b5b5b5;
+  --shadow-color: rgba(0, 0, 0, 0.15);
+
+  --link-color: #10558c;
+  --accent-bg: #10558c;
+  --accent-fg: #ffffff;
+  --accent-soft: rgba(16, 85, 140, 0.08);
+  --accent-ring: rgba(16, 85, 140, 0.3);
+
+  --selection-bg-color: #0063ba;
+  --selection-text-color: #ffffff;
+  --scrollbar-thumb: #c1c1c1;
+  --scrollbar-thumb-hover: #a8a8a8;
+  --scrollbar-track: #e1e1e1;
+
+  /* ---------- 字体 ---------- */
+  --momo-font-serif: "Noto Serif SC", "Source Han Serif SC", "Source Han Serif CN",
+    "Songti SC", "STSong", "SimSun", "Times New Roman", serif;
+  --momo-font-display: "EB Garamond", "Noto Serif SC", "Songti SC", "Times New Roman", serif;
+  --momo-font-sans: "LXGW Bright Medium", "LXGW WenKai", ui-sans-serif, system-ui,
+    -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --momo-font-mono: "JetBrains Mono Variable", "Fira Code", "Cascadia Code", Consolas, monospace;
+
+  --momo-font-size-2xs: 11px;
+  --momo-font-size-xs: 12px;
+  --momo-font-size-sm: 13px;
+  --momo-font-size-md: 14px;
+  --momo-font-size-base: 16px;
+  --momo-font-size-lg: 18px;
+  --momo-font-size-xl: 20px;
+  --momo-font-size-2xl: 24px;
+  --momo-font-size-3xl: 28px;
+  --momo-font-size-4xl: 32px;
+
+  --momo-font-weight-regular: 400;
+  --momo-font-weight-medium: 500;
+  --momo-font-weight-semibold: 600;
+  --momo-font-weight-bold: 700;
+
+  --momo-leading-tight: 1.25;
+  --momo-leading-normal: 1.5;
+  --momo-leading-relaxed: 1.75;
+
+  /* ---------- 间距 ---------- */
+  --momo-space-1: 4px;
+  --momo-space-2: 8px;
+  --momo-space-3: 12px;
+  --momo-space-4: 16px;
+  --momo-space-5: 20px;
+  --momo-space-6: 24px;
+  --momo-space-7: 32px;
+  --momo-space-8: 40px;
+  --momo-space-9: 52px;
+  --momo-space-10: 64px;
+
+  /* ---------- 圆角 ---------- */
+  --momo-radius-xs: 4px;
+  --momo-radius-sm: 6px;
+  --momo-radius-md: 8px;
+  --momo-radius-lg: 12px;
+  --momo-radius-xl: 16px;
+  --momo-radius-pill: 999px;
+
+  /* ---------- 阴影 ---------- */
+  --momo-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --momo-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.04), 0 2px 8px rgba(0, 0, 0, 0.06);
+  --momo-shadow-md: 0 4px 12px var(--shadow-color);
+  --momo-shadow-lg: 0 12px 32px var(--shadow-color);
+
+  /* ---------- 动效 ---------- */
+  --momo-t-fast: 140ms;
+  --momo-t-base: 220ms;
+  --momo-t-slow: 360ms;
+  --momo-t-press: 90ms;
+  --momo-t-reveal: 800ms;
+  --momo-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --momo-ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --momo-lift-card: -2px;
+  --momo-rise-card: 32px;
+  --momo-focus-ring: 0 0 0 3px var(--accent-ring);
+
+  /* ---------- 层级 ---------- */
+  --momo-z-header: 50;
+  --momo-z-sticky: 100;
+  --momo-z-modal: 1200;
+  --momo-z-lightbox: 2000;
+  --momo-z-toast: 9000;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --momo-t-fast: 1ms;
+    --momo-t-base: 1ms;
+    --momo-t-slow: 1ms;
+    --momo-t-reveal: 1ms;
+  }
+}

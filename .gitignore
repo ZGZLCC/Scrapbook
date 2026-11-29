@@ -1,0 +1,27 @@
+node_modules/
+target/
+dist/
+build/
+.pnpm-store/
+.svelte-kit/
+
+# local test data — never publish personal photos
+dev-data/
+*.scrapbook
+!fixtures/demo.scrapbook
+
+# runtime caches
+.logs/
+*.log
+.DS_Store
+Thumbs.db
+
+# tauri
+apps/*/src-tauri/gen/
+
+_shots/
+
+*.scrapbook-wal
+*.scrapbook-shm
+
+release/

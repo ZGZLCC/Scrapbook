@@ -1,0 +1,23 @@
+[package]
+name = "scrapbook-viewer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Scrapbook 阅读器"
+
+[lib]
+name = "scrapbook_viewer_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+scrapbook-core = { path = "../../../crates/scrapbook-core" }
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-single-instance = "2"
+serde = { workspace = true }
+serde_json = { workspace = true }
+rusqlite = { workspace = true }

@@ -1,0 +1,448 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog';
+  import { getCurrentWebview } from '@tauri-apps/api/webview';
+  import type {
+    AlbumDetail,
+    AlbumDraft,
+    AlbumSummary,
+    HomePhoto,
+    RecentDatabase,
+    ScrapbookInfo,
+    Settings,
+  } from '@scrapbook/shared';
+  import { formatBytes } from '@scrapbook/shared';
+  import { api, imageUrl, isTauri } from './lib/tauri';
+  import Welcome from './components/Welcome.svelte';
+  import AlbumsPage from './components/AlbumsPage.svelte';
+  import AlbumEditor from './components/AlbumEditor.svelte';
+  import HomePhotosPage from './components/HomePhotosPage.svelte';
+  import SettingsPage from './components/SettingsPage.svelte';
+
+  type View = 'welcome' | 'albums' | 'editor' | 'home' | 'settings';
+
+  let view = $state<View>('welcome');
+  let info = $state<ScrapbookInfo | null>(null);
+  let settings = $state<Settings | null>(null);
+  let albums = $state<AlbumSummary[]>([]);
+  let homePhotos = $state<HomePhoto[]>([]);
+  let detail = $state<AlbumDetail | null>(null);
+  let recent = $state<RecentDatabase[]>([]);
+  let dirty = $state(false);
+  let busy = $state(false);
+  let error = $state('');
+  let toast = $state('');
+  let editorRef = $state<any>();
+  let settingsRef = $state<any>();
+  let toastTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function fileName(path: string): string {
+    return path.split(/[\\/]/).pop() || path;
+  }
+
+  function showToast(message: string) {
+    toast = message;
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => (toast = ''), 2600);
+  }
+
+  function showError(cause: unknown) {
+    error = String(cause);
+  }
+
+  function guardDirty(): boolean {
+    if (!dirty) return true;
+    const leave = window.confirm('有未保存的修改，确定离开吗？');
+    if (leave) dirty = false;
+    return leave;
+  }
+
+  async function refreshData() {
+    if (!info) return;
+    try {
+      const [nextInfo, nextSettings, nextAlbums, nextHome, nextDetail] = await Promise.all([
+        api.currentDatabase(),
+        api.settings(),
+        api.albums(),
+        api.homePhotos(),
+        detail ? api.album(detail.album.slug) : Promise.resolve(null),
+      ]);
+      if (nextInfo) info = nextInfo;
+      settings = nextSettings;
+      albums = nextAlbums;
+      homePhotos = nextHome;
+      if (nextDetail) detail = nextDetail;
+    } catch (cause) {
+      showError(cause);
+    }
+  }
+
+  async function loadDatabase(path: string) {
+    busy = true;
+    error = '';
+    try {
+      const nextInfo = await api.openDatabase(path);
+      const [nextSettings, nextAlbums, nextHome] = await Promise.all([
+        api.settings(),
+        api.albums(),
+        api.homePhotos(),
+      ]);
+      info = nextInfo;
+      settings = nextSettings;
+      albums = nextAlbums;
+      homePhotos = nextHome;
+      detail = null;
+      dirty = false;
+      view = 'albums';
+      recent = [
+        {
+          path: nextInfo.path,
+          title: nextInfo.title,
+          subtitle: nextInfo.subtitle,
+          openedAt: new Date().toISOString(),
+        },
+        ...recent.filter((item) => item.path !== nextInfo.path),
+      ].slice(0, 12);
+    } catch (cause) {
+      showError(cause);
+      if (!info) view = 'welcome';
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function openDatabaseDialog() {
+    if (!guardDirty()) return;
+    const selected = await openDialog({
+      multiple: false,
+      directory: false,
+      filters: [{ name: 'Scrapbook 数据库', extensions: ['scrapbook'] }],
+    });
+    if (typeof selected === 'string') await loadDatabase(selected);
+  }
+
+  async function createDatabaseDialog() {
+    if (!guardDirty()) return;
+    const path = await saveDialog({
+      defaultPath: 'Scrapbook.scrapbook',
+      filters: [{ name: 'Scrapbook 数据库', extensions: ['scrapbook'] }],
+    });
+    if (!path) return;
+    busy = true;
+    try {
+      await api.createDatabase(path, true);
+      await loadDatabase(path);
+      showToast('新数据库已创建');
+    } catch (cause) {
+      showError(cause);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function openAlbum(slug: string) {
+    if (!guardDirty()) return;
+    busy = true;
+    error = '';
+    try {
+      detail = await api.album(slug);
+      view = 'editor';
+      dirty = false;
+    } catch (cause) {
+      showError(cause);
+    } finally {
+      busy = false;
+    }
+  }
+
+  function backToAlbums() {
+    if (!guardDirty()) return;
+    view = 'albums';
+    detail = null;
+    dirty = false;
+  }
+
+  function switchView(next: View) {
+    if (!info) return;
+    if (!guardDirty()) return;
+    view = next;
+    if (next !== 'editor') detail = null;
+    dirty = false;
+  }
+
+  async function createAlbum(input: { slug: string; title: string; date: string }) {
+    const draft: AlbumDraft = {
+      slug: input.slug,
+      title: input.title || input.slug,
+      publishedAt: input.date,
+      description: '',
+      body: '',
+      draft: true,
+      pinTop: 0,
+      coverName: '',
+      legacySlug: input.slug,
+      extraJson: '{}',
+    };
+    await api.createAlbum(draft);
+    await refreshData();
+    await openAlbum(input.slug);
+    showToast('相册已创建');
+  }
+
+  async function deleteAlbum(slug: string) {
+    if (!window.confirm(`删除相册「${slug}」？照片和正文都会一起删掉。`)) return;
+    try {
+      await api.deleteAlbum(slug);
+      if (detail?.album.slug === slug) {
+        detail = null;
+        view = 'albums';
+      }
+      await refreshData();
+      showToast('相册已删除');
+    } catch (cause) {
+      showError(cause);
+    }
+  }
+
+  async function saveCurrent() {
+    if (view === 'editor') await editorRef?.save?.();
+    else if (view === 'settings') await settingsRef?.save?.();
+  }
+
+  async function handleSaved(message = '已保存') {
+    dirty = false;
+    await refreshData();
+    showToast(message);
+  }
+
+  async function exportDatabase() {
+    if (!info) return;
+    if (dirty) {
+      if (!window.confirm('先保存当前修改再导出？')) return;
+      await saveCurrent();
+    }
+    const path = await saveDialog({
+      defaultPath: `${(info.title || 'Scrapbook').replace(/[\\/:*?"<>|]/g, '-')}.scrapbook`,
+      filters: [{ name: 'Scrapbook 数据库', extensions: ['scrapbook'] }],
+    });
+    if (!path) return;
+    if (path.toLowerCase() === info.path.toLowerCase()) {
+      showError('不能覆盖正在编辑的数据库，请换一个文件名');
+      return;
+    }
+    busy = true;
+    try {
+      await api.exportDatabase(path);
+      showToast(`已导出到 ${fileName(path)}`);
+    } catch (cause) {
+      showError(cause);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function revealDatabase() {
+    try {
+      await api.reveal();
+    } catch (cause) {
+      showError(cause);
+    }
+  }
+
+  onMount(() => {
+    let alive = true;
+    const unlisteners: Array<() => void> = [];
+
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 's') return;
+      event.preventDefault();
+      void saveCurrent();
+    };
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (!dirty) return;
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('beforeunload', onBeforeUnload);
+
+    (async () => {
+      if (!isTauri) {
+        view = 'welcome';
+        return;
+      }
+      try {
+        const startup = await api.startup();
+        if (!alive) return;
+        recent = startup.recent;
+        const candidate = startup.path || startup.recent[0]?.path || '';
+        if (candidate) {
+          await loadDatabase(candidate);
+        } else {
+          view = 'welcome';
+        }
+      } catch (cause) {
+        showError(cause);
+        view = 'welcome';
+      }
+
+      try {
+        unlisteners.push(
+          await getCurrentWebview().onDragDropEvent((event) => {
+            if (event.payload.type !== 'drop') return;
+            const path = event.payload.paths.find((value) =>
+              value.toLowerCase().endsWith('.scrapbook'),
+            );
+            if (path && guardDirty()) void loadDatabase(path);
+          }),
+        );
+      } catch {}
+    })();
+
+    return () => {
+      alive = false;
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('beforeunload', onBeforeUnload);
+      for (const unlisten of unlisteners) unlisten();
+      if (toastTimer) clearTimeout(toastTimer);
+    };
+  });
+</script>
+
+{#if view === 'welcome'}
+  <Welcome
+    {recent}
+    {busy}
+    onCreate={createDatabaseDialog}
+    onOpen={openDatabaseDialog}
+    onOpenRecent={(path) => {
+      if (guardDirty()) void loadDatabase(path);
+    }}
+  />
+{:else}
+  <div class="studio">
+    <aside class="sidebar">
+      <div class="brand">
+        <span class="brand-name">Scrapbook</span>
+        <span class="brand-sub">Studio</span>
+      </div>
+
+      <nav class="nav">
+        <button class="nav-item" class:is-active={view === 'albums'} type="button" onclick={() => switchView('albums')}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></svg>
+          相册
+          <span class="nav-count">{albums.length}</span>
+        </button>
+        <button class="nav-item" class:is-active={view === 'home'} type="button" onclick={() => switchView('home')}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="8.5" cy="9.5" r="1.5" /><path d="m4 17 5-4.5 4 3 3-2.5 4 4" /></svg>
+          首页照片
+          <span class="nav-count">{homePhotos.length}</span>
+        </button>
+        <button class="nav-item" class:is-active={view === 'settings'} type="button" onclick={() => switchView('settings')}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6h.09A1.7 1.7 0 0 0 10 3.05V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9v.09a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1Z" /></svg>
+          站点设置
+        </button>
+      </nav>
+
+      <div class="sidebar-foot">
+        <div class="db-card">
+          <div class="db-title">{info?.title || '未命名'}</div>
+          <div class="db-path" title={info?.path || ''}>{info ? fileName(info.path) : ''}</div>
+          <div class="db-size">{info ? formatBytes(info.sizeBytes) : ''}</div>
+        </div>
+        <button class="momo-btn momo-btn--sm sidebar-btn" type="button" onclick={exportDatabase} disabled={!info}>导出数据库</button>
+        <button class="momo-btn momo-btn--sm sidebar-btn" type="button" onclick={openDatabaseDialog}>打开数据库</button>
+        <button class="momo-btn momo-btn--sm momo-btn--ghost sidebar-btn" type="button" onclick={revealDatabase} disabled={!info}>在文件夹中显示</button>
+      </div>
+    </aside>
+
+    <section class="workspace">
+      <header class="workspace-head">
+        <div class="crumb">
+          {#if view === 'albums'}
+            相册
+            <span class="crumb-count">{albums.length}</span>
+          {:else if view === 'editor' && detail}
+            <button class="crumb-link" type="button" onclick={backToAlbums}>相册</button>
+            <span class="crumb-sep">/</span>
+            <span>{detail.album.title}</span>
+            {#if detail.album.draft}<span class="badge badge--draft">草稿</span>{/if}
+          {:else if view === 'home'}
+            首页照片
+          {:else if view === 'settings'}
+            站点设置
+          {/if}
+        </div>
+
+        <div class="head-actions">
+          {#if dirty}<span class="dirty-dot" title="有未保存的修改"></span>{/if}
+          {#if view === 'editor' || view === 'settings'}
+            <button class="momo-btn momo-btn--sm" type="button" disabled={!dirty} onclick={saveCurrent}>
+              保存 <kbd>Ctrl S</kbd>
+            </button>
+          {/if}
+          <button class="momo-btn momo-btn--sm" type="button" onclick={exportDatabase} disabled={!info}>导出</button>
+          <button class="momo-btn momo-btn--sm momo-btn--ghost" type="button" onclick={openDatabaseDialog}>打开…</button>
+        </div>
+      </header>
+
+      <div class="workspace-body">
+        {#if view === 'albums'}
+          <AlbumsPage
+            {albums}
+            {imageUrl}
+            onOpen={openAlbum}
+            onCreate={createAlbum}
+            onDelete={deleteAlbum}
+          />
+        {:else if view === 'editor' && detail && settings}
+          {#key detail.album.slug}
+            <AlbumEditor
+              bind:this={editorRef}
+              {detail}
+              {settings}
+              {imageUrl}
+              onRefresh={refreshData}
+              onSaved={handleSaved}
+              onDirtyChange={(value: boolean) => (dirty = value)}
+              onError={showError}
+            />
+          {/key}
+        {:else if view === 'home' && info}
+          <HomePhotosPage
+            {homePhotos}
+            {imageUrl}
+            onRefresh={refreshData}
+            onError={showError}
+            onToast={showToast}
+          />
+        {:else if view === 'settings' && settings}
+          <SettingsPage
+            bind:this={settingsRef}
+            {settings}
+            {homePhotos}
+            {imageUrl}
+            onSaved={handleSaved}
+            onDirtyChange={(value: boolean) => (dirty = value)}
+            onError={showError}
+          />
+        {/if}
+      </div>
+    </section>
+  </div>
+{/if}
+
+{#if error}
+  <div class="studio-error" role="alert">
+    <span>{error}</span>
+    <button type="button" onclick={() => (error = '')}>关闭</button>
+  </div>
+{/if}
+
+{#if toast}
+  <div class="studio-toast" role="status">{toast}</div>
+{/if}
+
+{#if busy}
+  <div class="busy-bar" aria-hidden="true"></div>
+{/if}

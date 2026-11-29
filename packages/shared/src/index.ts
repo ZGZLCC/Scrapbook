@@ -1,0 +1,191 @@
+/** Studio 与 Viewer 共用的数据类型与格式化函数。字段名与 Rust serde camelCase 对齐。 */
+
+export type ImageSize = 'full' | 'thumb' | 'preview';
+
+export interface HeroSettings {
+  enable: boolean;
+  title: string;
+  subtitle: string;
+  mask: number;
+  mode: 'carousel' | 'fixed' | string;
+  intervalSecs: number;
+  fixedHash: string | null;
+}
+
+export interface WallSettings {
+  columns: number;
+  gap: number;
+  radius: number;
+  perPage: number;
+  showDate: boolean;
+  showCount: boolean;
+  showDescription: boolean;
+  pager: 'numbers' | 'prevnext' | string;
+  sort: 'newest' | 'oldest' | string;
+  keyboardPaging: boolean;
+}
+
+export interface AlbumSettings {
+  gap: number;
+  radius: number;
+  hover: 'zoom' | 'index' | 'none' | string;
+  showCount: boolean;
+}
+
+export interface ViewerSettings {
+  counter: boolean;
+  loop: boolean;
+  animation: 'fly' | 'fade' | 'none' | string;
+  backdrop: number;
+  caption: boolean;
+  doubleTapZoom: boolean;
+}
+
+export interface ThemeSettings {
+  lqip: boolean;
+  aos: boolean;
+}
+
+export interface Settings {
+  title: string;
+  subtitle: string;
+  description: string;
+  hero: HeroSettings;
+  wall: WallSettings;
+  album: AlbumSettings;
+  viewer: ViewerSettings;
+  theme: ThemeSettings;
+}
+
+export interface AlbumSummary {
+  id: number;
+  slug: string;
+  title: string;
+  publishedAt: string;
+  description: string;
+  draft: boolean;
+  pinTop: number;
+  coverHash: string | null;
+  coverName: string;
+  /** 文件夹里实际存着的照片 */
+  photoCount: number;
+  /** 正文引用到的照片，卡片上显示的张数 */
+  refCount: number;
+  /** 卡片上的一句话摘要 */
+  excerpt: string;
+  /** Momo 的 slugId；保存时原样带回 */
+  legacySlug: string;
+  /** 未知 frontmatter，保存时原样带回 */
+  extraJson: string;
+  updatedAt: string;
+}
+
+export interface AlbumLink {
+  slug: string;
+  title: string;
+}
+
+export interface Photo {
+  id: number;
+  filename: string;
+  blobHash: string;
+  width: number;
+  height: number;
+  color: string;
+  used: boolean;
+}
+
+export interface AlbumDetail {
+  album: AlbumSummary;
+  body: string;
+  photos: Photo[];
+  older: AlbumLink | null;
+  newer: AlbumLink | null;
+}
+
+export interface HomePhoto {
+  id: number;
+  filename: string;
+  blobHash: string;
+  width: number;
+  height: number;
+  color: string;
+}
+
+export interface ScrapbookInfo {
+  path: string;
+  title: string;
+  subtitle: string;
+  albumCount: number;
+  photoCount: number;
+  draftCount: number;
+  homePhotoCount: number;
+  sizeBytes: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RecentDatabase {
+  path: string;
+  title: string;
+  subtitle: string;
+  openedAt: string;
+}
+
+export interface AlbumDraft {
+  slug: string;
+  title: string;
+  publishedAt: string;
+  description: string;
+  body: string;
+  draft: boolean;
+  pinTop: number;
+  coverName: string;
+  legacySlug: string;
+  extraJson: string;
+}
+
+/** 2025-05-04 → 2025年5月4日 */
+export function formatDate(value: string): string {
+  const match = /^(\d{4})-(\d{2})(?:-(\d{2}))?/.exec(value || '');
+  if (!match) return value || '';
+  const [, year, month, day] = match;
+  return day ? `${year}年${Number(month)}月${Number(day)}日` : `${year}年${Number(month)}月`;
+}
+
+export function formatBytes(bytes: number): string {
+  if (!bytes) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB'];
+  const index = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
+  return `${(bytes / 1024 ** index).toFixed(index === 0 ? 0 : 1)} ${units[index]}`;
+}
+
+/** 自然排序：001 < 002 < 010，给照片文件名用 */
+export function naturalCompare(a: string, b: string): number {
+  return a.localeCompare(b, 'zh-CN', { numeric: true, sensitivity: 'base' });
+}
+
+export function plainExcerpt(body: string, limit = 80): string {
+  const text = body
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/:::[^\n]*/g, ' ')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+    .replace(/[#>*_~`]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return text.length > limit ? `${text.slice(0, limit)}…` : text;
+}
+
+/** 正文里的本地图片引用（去掉 ./），用来标记照片库的「已用」状态。 */
+export function extractImageRefs(body: string): string[] {
+  const refs: string[] = [];
+  const pattern = /!\[[^\]]*\]\(\s*(<[^>]+>|[^)\s]+)(?:\s+["'][^"']*["'])?\s*\)/g;
+  for (const match of body.matchAll(pattern)) {
+    let url = (match[1] || '').replace(/^<|>$/g, '').trim();
+    if (!url || /^(https?:|data:|#)/i.test(url)) continue;
+    while (url.startsWith('./')) url = url.slice(2);
+    refs.push(url.replace(/^\/+/, ''));
+  }
+  return refs;
+}
+

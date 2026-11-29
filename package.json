@@ -1,0 +1,32 @@
+{
+  "name": "scrapbook",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "packageManager": "pnpm@12.23.0",
+  "scripts": {
+    "dev:viewer": "pnpm --dir apps/viewer dev",
+    "dev:studio": "pnpm --dir apps/studio dev",
+    "build:viewer": "pnpm --dir apps/viewer build",
+    "build:studio": "pnpm --dir apps/studio build",
+    "app:viewer": "pnpm --dir apps/viewer tauri dev",
+    "app:studio": "pnpm --dir apps/studio tauri dev",
+    "app:build:viewer": "pnpm --dir apps/viewer tauri build --bundles nsis",
+    "app:build:studio": "pnpm --dir apps/studio tauri build --bundles nsis",
+    "app:build:viewer:portable": "pnpm --dir apps/viewer tauri build --no-bundle",
+    "app:build:studio:portable": "pnpm --dir apps/studio tauri build --no-bundle",
+    "db:import": "cargo run -p scrapbook-cli -- import",
+    "db:demo": "cargo run -p scrapbook-cli -- demo fixtures/demo.scrapbook",
+    "panel": "node script/panel.mjs",
+    "check": "pnpm -r check"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "~2.12.6",
+    "typescript": "^5.9.3",
+    "ws": "^8.23.1"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
+
