@@ -1,6 +1,8 @@
 /* ============================================================================
  * Scrapbook 设计令牌
  * 视觉沿用 Change：亮色、宋体正文、留白充足、圆角克制。
+ * 暗色只在阅读器里启用：由数据库的 theme.mode 决定，解析后写到
+ * <html data-theme="dark">；Studio 不带这个属性，始终用亮色令牌。
  * ========================================================================== */
 
 :root {
@@ -32,17 +34,16 @@
 
   --selection-bg-color: #0063ba;
   --selection-text-color: #ffffff;
-  --scrollbar-thumb: #c1c1c1;
-  --scrollbar-thumb-hover: #a8a8a8;
-  --scrollbar-track: #e1e1e1;
+  --code-bg: #f6f5f2;
 
-  /* ---------- 字体 ---------- */
-  --momo-font-serif: "Noto Serif SC", "Source Han Serif SC", "Source Han Serif CN",
-    "Songti SC", "STSong", "SimSun", "Times New Roman", serif;
-  --momo-font-display: "EB Garamond", "Noto Serif SC", "Songti SC", "Times New Roman", serif;
-  --momo-font-sans: "LXGW Bright Medium", "LXGW WenKai", ui-sans-serif, system-ui,
-    -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-  --momo-font-mono: "JetBrains Mono Variable", "Fira Code", "Cascadia Code", Consolas, monospace;
+  /* ---------- 字体 ----------
+   * 默认全是系统字体：阅读器不带字体，打开数据库后由 fontRuntime 按设置覆盖。
+   * Studio 在自己的 app.css 里把根变量换成内置字体。 */
+  --momo-font-serif: "Source Han Serif SC", "Songti SC", STSong, SimSun, "Times New Roman", serif;
+  --momo-font-display: "Songti SC", "Times New Roman", serif;
+  --momo-font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC",
+    "Microsoft YaHei", sans-serif;
+  --momo-font-mono: "Fira Code", "Cascadia Code", Consolas, monospace;
 
   --momo-font-size-2xs: 11px;
   --momo-font-size-xs: 12px;
@@ -108,6 +109,36 @@
   --momo-z-modal: 1200;
   --momo-z-lightbox: 2000;
   --momo-z-toast: 9000;
+}
+
+/* 阅读器暗色：暖灰底，保留纸张感；Studio 永远不落在这个选择器里。 */
+html[data-theme='dark'] {
+  color-scheme: dark;
+
+  --bg-color: #141412;
+  --surface-color: #1d1d1a;
+  --surface-color-hover: #282825;
+
+  --text-color: #f3f1ec;
+  --text-color-70: #c7c3ba;
+  --text-color-30: #949087;
+
+  --border-color: #363530;
+  --border-color-strong: #56534c;
+  --shadow-color: rgba(0, 0, 0, 0.65);
+
+  --link-color: #8fc4e8;
+  --accent-bg: #2f6f9d;
+  --accent-fg: #ffffff;
+  --accent-soft: rgba(143, 196, 232, 0.12);
+  --accent-ring: rgba(143, 196, 232, 0.38);
+
+  --selection-bg-color: #2f6f9d;
+  --selection-text-color: #ffffff;
+  --code-bg: #24231f;
+
+  --momo-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --momo-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.5);
 }
 
 @media (prefers-reduced-motion: reduce) {

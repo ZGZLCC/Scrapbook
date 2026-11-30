@@ -14,6 +14,7 @@
     detail,
     settings,
     imageUrl,
+    previewStyle = '',
     onRefresh,
     onSaved,
     onDirtyChange,
@@ -22,6 +23,7 @@
     detail: AlbumDetail;
     settings: Settings;
     imageUrl: (hash: string, size: ImageSize) => string;
+    previewStyle?: string;
     onRefresh: () => Promise<void>;
     onSaved: (message?: string) => Promise<void>;
     onDirtyChange: (dirty: boolean) => void;
@@ -249,7 +251,7 @@
       <div class="meta-grid">
         <label class="field field--wide">
           <span class="momo-label">标题</span>
-          <input class="momo-field" bind:value={draft.title} placeholder="相册标题" />
+          <input class="momo-field" bind:value={draft.title} placeholder="页面标题" />
         </label>
         <label class="field">
           <span class="momo-label">路径（文件夹名，创建后不可改）</span>
@@ -260,7 +262,7 @@
           <input class="momo-field" type="date" bind:value={draft.publishedAt} />
         </label>
         <label class="field field--wide">
-          <span class="momo-label">描述（相册卡片上的一句话）</span>
+          <span class="momo-label">描述（页面卡片上的一句话）</span>
           <input class="momo-field" bind:value={draft.description} placeholder="可以留空" />
         </label>
         <label class="field">
@@ -353,7 +355,7 @@
 
       {#if detail.photos.length === 0}
         <div class="photos-empty">
-          <p>这个相册还没有照片。</p>
+          <p>这个页面还没有照片。</p>
           <button class="momo-btn" type="button" onclick={uploadPhotos} disabled={uploading}>选择照片…</button>
         </div>
       {:else}
@@ -384,9 +386,9 @@
       <span class="preview-meta">{refCount} 张 · {draft.draft ? '草稿' : '发布'}</span>
     </div>
     <div class="preview-scroll">
-      <div class="preview-paper">
+      <div class="preview-paper" style={previewStyle}>
         <header class="preview-title">
-          <h2>{draft.title || '未命名相册'}</h2>
+          <h2>{draft.title || '未命名页面'}</h2>
           <div class="preview-sub">
             {#if draft.publishedAt}<span>{formatDate(draft.publishedAt)}</span>{/if}
             {#if refCount > 0}<span>共 {refCount} 张</span>{/if}

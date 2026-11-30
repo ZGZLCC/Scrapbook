@@ -21,6 +21,13 @@
     var(--bg-color);
 }
 
+html[data-theme='dark'] .welcome {
+  background:
+    radial-gradient(900px 460px at 50% -10%, #2b251b 0%, transparent 68%),
+    radial-gradient(700px 380px at 90% 110%, #1a2429 0%, transparent 70%),
+    var(--bg-color);
+}
+
 .welcome-card {
   width: min(600px, 100%);
   text-align: center;
@@ -289,6 +296,11 @@
   font-family: var(--momo-font-sans);
   font-size: var(--momo-font-size-sm);
   box-shadow: 0 10px 30px rgb(0 0 0 / 0.28);
+}
+
+html[data-theme='dark'] .toast {
+  border: 1px solid var(--border-color);
+  background: #26262a;
 }
 
 .toast span {

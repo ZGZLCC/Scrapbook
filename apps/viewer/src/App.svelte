@@ -6,13 +6,14 @@
   import type {
     AlbumDetail,
     AlbumSummary,
+    FontFamily,
     HomePhoto,
     RecentDatabase,
     ScrapbookInfo,
     Settings,
   } from '@scrapbook/shared';
-  import { AlbumView, Footer, Header, HomeView } from '@scrapbook/ui';
-  import { api, imageUrl, isTauri } from './lib/tauri';
+  import { AlbumView, Footer, Header, HomeView, applyRootFonts, pageTransition, resetRootFonts } from '@scrapbook/ui';
+  import { api, fontUrl, imageUrl, isTauri } from './lib/tauri';
 
   type Mode = 'loading' | 'welcome' | 'home' | 'album';
 
@@ -21,6 +22,7 @@
   let settings = $state<Settings | null>(null);
   let albums = $state<AlbumSummary[]>([]);
   let homePhotos = $state<HomePhoto[]>([]);
+  let fonts = $state<FontFamily[]>([]);
   let detail = $state<AlbumDetail | null>(null);
   let recent = $state<RecentDatabase[]>([]);
   let page = $state(1);
@@ -43,6 +45,36 @@
   const title = $derived(settings?.title || info?.title || 'Scrapbook');
   const subtitle = $derived(settings?.subtitle || info?.subtitle || '');
 
+  const darkQuery =
+    typeof window !== 'undefined' ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  let themeMode = 'system';
+
+  /** 阅读器没有主题开关：把数据库里的 system / light / dark 解析成实际主题。 */
+  function applyTheme(mode: string | undefined) {
+    themeMode = mode === 'light' || mode === 'dark' ? mode : 'system';
+    const dark = themeMode === 'dark' || (themeMode === 'system' && !!darkQuery?.matches);
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  }
+
+  let scrollRestoreFrame = 0;
+
+  /**
+   * 瞬时滚动。直接 scrollTo({ behavior: 'auto' }) 会跟随 html 的
+   * scroll-behavior: smooth，从页面底一路滚到顶；换页时先临时切成 auto，
+   * 两帧后再还给 CSS（和 Momo 的处理一致）。
+   */
+  function scrollToInstant(top: number) {
+    const root = document.documentElement;
+    root.style.scrollBehavior = 'auto';
+    window.scrollTo(0, top);
+    cancelAnimationFrame(scrollRestoreFrame);
+    scrollRestoreFrame = requestAnimationFrame(() => {
+      scrollRestoreFrame = requestAnimationFrame(() => {
+        root.style.scrollBehavior = '';
+      });
+    });
+  }
+
   function fileName(path: string): string {
     return path.split(/[\\/]/).pop() || path;
   }
@@ -53,35 +85,42 @@
     error = '';
     try {
       const nextInfo = await api.openDatabase(path, isGift);
-      const [nextSettings, nextAlbums, nextHome] = await Promise.all([
+      const [nextSettings, nextAlbums, nextHome, nextFonts] = await Promise.all([
         api.settings(),
         api.albums(),
         api.homePhotos(),
+        api.fonts(),
       ]);
-      info = nextInfo;
-      settings = nextSettings;
-      albums = nextAlbums;
-      homePhotos = nextHome;
-      page = 1;
-      detail = null;
-      mode = 'home';
-      menuOpen = false;
-      gift = isGift;
-      if (isGift) {
-        recent = [];
-      } else {
-        recent = [
-          {
-            path: nextInfo.path,
-            title: nextInfo.title,
-            subtitle: nextInfo.subtitle,
-            openedAt: new Date().toISOString(),
-          },
-          ...recent.filter((item) => item.path !== nextInfo.path),
-        ].slice(0, 12);
-      }
-      await tick();
-      window.scrollTo({ top: 0, behavior: 'auto' });
+      busy = false;
+      await pageTransition('forward', async () => {
+        applyTheme(nextSettings.theme.mode);
+        await applyRootFonts(nextSettings.fonts, nextFonts, fontUrl);
+        info = nextInfo;
+        settings = nextSettings;
+        albums = nextAlbums;
+        homePhotos = nextHome;
+        fonts = nextFonts;
+        page = 1;
+        detail = null;
+        mode = 'home';
+        menuOpen = false;
+        gift = isGift;
+        if (isGift) {
+          recent = [];
+        } else {
+          recent = [
+            {
+              path: nextInfo.path,
+              title: nextInfo.title,
+              subtitle: nextInfo.subtitle,
+              openedAt: new Date().toISOString(),
+            },
+            ...recent.filter((item) => item.path !== nextInfo.path),
+          ].slice(0, 12);
+        }
+        await tick();
+        scrollToInstant(0);
+      });
     } catch (cause) {
       error = String(cause);
       if (!info) {
@@ -93,16 +132,20 @@
     }
   }
 
-  async function openAlbum(slug: string) {
+  async function openAlbum(slug: string, direction: 'forward' | 'back' = 'forward') {
     if (!settings) return;
     if (mode === 'home') returnScroll = window.scrollY;
     busy = true;
     error = '';
     try {
-      detail = await api.album(slug);
-      mode = 'album';
-      await tick();
-      window.scrollTo({ top: 0, behavior: 'auto' });
+      const nextDetail = await api.album(slug);
+      busy = false;
+      await pageTransition(direction, async () => {
+        detail = nextDetail;
+        mode = 'album';
+        await tick();
+        scrollToInstant(0);
+      });
     } catch (cause) {
       error = String(cause);
     } finally {
@@ -111,25 +154,41 @@
   }
 
   async function backToWall() {
-    mode = 'home';
-    detail = null;
-    await tick();
-    requestAnimationFrame(() => window.scrollTo({ top: returnScroll, behavior: 'auto' }));
+    await pageTransition('back', async () => {
+      mode = 'home';
+      detail = null;
+      await tick();
+      scrollToInstant(returnScroll);
+    });
   }
 
-  function goHome() {
-    mode = 'home';
-    detail = null;
-    page = 1;
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+  async function goHome() {
+    if (mode === 'album') {
+      await pageTransition('back', async () => {
+        mode = 'home';
+        detail = null;
+        page = 1;
+        await tick();
+        scrollToInstant(0);
+      });
+      return;
+    }
+    if (safePage !== 1) {
+      await changePage(1);
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   }
 
   async function changePage(next: number) {
     const target = Math.max(1, Math.min(totalPages, next));
     if (target === safePage) return;
-    page = target;
-    await tick();
-    window.scrollTo({ top: 0, behavior: 'auto' });
+    const direction = target > safePage ? 'forward' : 'back';
+    await pageTransition(direction, async () => {
+      page = target;
+      await tick();
+      scrollToInstant(0);
+    });
   }
 
   async function chooseDatabase() {
@@ -153,20 +212,33 @@
     try {
       await api.closeDatabase();
     } catch {}
-    info = null;
-    settings = null;
-    albums = [];
-    homePhotos = [];
-    detail = null;
-    page = 1;
-    mode = 'welcome';
-    gift = false;
-    menuOpen = false;
+    await pageTransition('back', async () => {
+      applyTheme('system');
+      resetRootFonts();
+      info = null;
+      settings = null;
+      albums = [];
+      homePhotos = [];
+      fonts = [];
+      detail = null;
+      page = 1;
+      mode = 'welcome';
+      gift = false;
+      menuOpen = false;
+      await tick();
+      scrollToInstant(0);
+    });
   }
 
   onMount(() => {
     let alive = true;
     const unlisteners: Array<() => void> = [];
+
+    applyTheme('system');
+    const onSchemeChange = () => {
+      if (themeMode === 'system') applyTheme('system');
+    };
+    darkQuery?.addEventListener?.('change', onSchemeChange);
 
     (async () => {
       if (!isTauri) {
@@ -224,6 +296,7 @@
 
     return () => {
       alive = false;
+      darkQuery?.removeEventListener?.('change', onSchemeChange);
       for (const unlisten of unlisteners) unlisten();
     };
   });

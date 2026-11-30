@@ -7,7 +7,6 @@
 html {
   height: 100%;
   background-color: var(--bg-color);
-  color-scheme: light;
   scroll-behavior: smooth;
 }
 
@@ -58,23 +57,17 @@ a {
   color: var(--selection-text-color);
 }
 
+/* 隐藏所有滚动条，保留滚动能力（滚轮 / 触控板 / 键盘）。
+ * Windows WebView2 与 macOS WKWebView 都认 ::-webkit-scrollbar；
+ * scrollbar-width 给标准实现（新版 Chromium、Safari 18.2+）兜底。 */
 ::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  display: none;
+  width: 0;
+  height: 0;
 }
 
-::-webkit-scrollbar-track {
-  background: var(--scrollbar-track);
-}
-
-::-webkit-scrollbar-thumb {
-  background: var(--scrollbar-thumb);
-  border-radius: 999px;
-  border: 2px solid var(--scrollbar-track);
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: var(--scrollbar-thumb-hover);
+* {
+  scrollbar-width: none;
 }
 
 #app {
@@ -135,6 +128,10 @@ a {
   [data-reveal='pop']:not(.is-revealed) {
     transform: translate3d(0, var(--momo-rise-card), 0) scale(0.96);
     transition-timing-function: var(--momo-ease-pop);
+  }
+
+  [data-reveal='rise']:not(.is-revealed) {
+    transform: translate3d(0, 18px, 0);
   }
 
   [data-reveal].is-revealed {

@@ -26,29 +26,84 @@ html:has(.hero) {
   height: 100%;
   object-fit: cover;
   opacity: 0;
-  transition-property: opacity;
-  transition-duration: var(--hero-fade, 1.2s);
-  transition-timing-function: linear;
-  will-change: opacity;
+  z-index: 1;
+  transition:
+    opacity var(--hero-fade, 1.2s) linear,
+    transform var(--hero-fade, 1.2s) cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
 }
 
-.hero-photo.is-front {
+.hero-photo[data-state='shown'] {
+  opacity: 1;
+  z-index: 2;
+}
+
+.hero-photo[data-state='leaving'] {
   opacity: 0;
   z-index: 1;
 }
 
-.hero-photo.is-front.is-visible {
-  opacity: 1;
+.hero-photo[data-state='hidden'] {
+  opacity: 0;
+  z-index: 1;
 }
 
-.hero-photo.is-back {
+.hero-photo.no-transition {
+  transition: none !important;
+}
+
+[data-hero-anim='none'] .hero-photo {
+  transition: none;
+}
+
+/* 向左滑动：旧图从 0 滑到 -100%，新图从 100% 滑到 0 */
+[data-hero-anim='slide'] .hero-photo {
   opacity: 1;
-  z-index: 0;
+  transition:
+    transform var(--hero-fade, 1.2s) cubic-bezier(0.65, 0, 0.35, 1),
+    opacity var(--hero-fade, 1.2s) linear;
+}
+
+[data-hero-anim='slide'] .hero-photo[data-state='hidden'] {
+  transform: translateX(100%);
+}
+
+[data-hero-anim='slide'] .hero-photo[data-state='shown'] {
+  transform: translateX(0);
+}
+
+[data-hero-anim='slide'] .hero-photo[data-state='leaving'] {
+  opacity: 1;
+  transform: translateX(-100%);
+}
+
+/* 非首页：只留一层模糊的背景，墙和卡片照常在上层 */
+.hero-layer.is-ambient {
+  top: var(--header-h);
+  opacity: 0.3;
+  transition: opacity 360ms var(--momo-ease-out);
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 42px);
+  mask-image: linear-gradient(180deg, transparent 0, #000 42px);
+}
+
+.hero-layer.is-ambient .hero-photo {
+  filter: blur(10px) saturate(1.05);
+  transform: scale(1.08);
+}
+
+.hero-layer.is-ambient .hero-shade {
+  display: block;
+  background: linear-gradient(180deg, transparent 55%, color-mix(in srgb, var(--bg-color) 85%, transparent));
+  opacity: 1;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hero-photo {
+  .hero-layer.is-ambient {
     transition: none;
+  }
+
+  .hero-photo {
+    transition: opacity 200ms ease;
   }
 }
 

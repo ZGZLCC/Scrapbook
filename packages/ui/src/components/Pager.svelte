@@ -34,7 +34,7 @@
 </script>
 
 {#if total > 1}
-  <nav class="pager" aria-label="相册分页">
+  <nav class="pager" aria-label="页面分页">
     <button
       class="pager-btn"
       type="button"

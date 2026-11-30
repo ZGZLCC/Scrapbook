@@ -32,7 +32,7 @@
     "active": true,
     "category": "Photography",
     "shortDescription": "Scrapbook Studio",
-    "longDescription": "编辑 Scrapbook 相册数据库：照片、正文、首页与样式。",
+    "longDescription": "编辑 Scrapbook 数据库：照片、正文、首页与样式。",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

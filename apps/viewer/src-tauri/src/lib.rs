@@ -11,7 +11,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use scrapbook_core::db as core_db;
 use scrapbook_core::gift;
 use scrapbook_core::models::{
-    AlbumDetail, AlbumSummary, HomePhoto, ScrapbookInfo, Settings,
+    AlbumDetail, AlbumSummary, FontFamily, HomePhoto, ScrapbookInfo, Settings,
 };
 
 #[derive(Default)]
@@ -240,6 +240,15 @@ fn home_photos(state: State<'_, ViewerState>) -> Result<Vec<HomePhoto>, String> 
 }
 
 #[tauri::command]
+fn fonts(state: State<'_, ViewerState>) -> Result<Vec<FontFamily>, String> {
+    let guard = state.db.lock().map_err(|_| "数据库状态异常".to_string())?;
+    let session = guard
+        .as_ref()
+        .ok_or_else(|| "还没有打开数据库".to_string())?;
+    core_db::list_fonts(&session.conn).map_err(to_err)
+}
+
+#[tauri::command]
 fn reveal_database(app: AppHandle, state: State<'_, ViewerState>) -> Result<(), String> {
     let path = {
         let guard = state.db.lock().map_err(|_| "数据库状态异常".to_string())?;
@@ -260,6 +269,9 @@ fn reveal_database(app: AppHandle, state: State<'_, ViewerState>) -> Result<(), 
 
 fn handle_protocol(app: &AppHandle, request: Request<Vec<u8>>) -> Response<Vec<u8>> {
     let path = request.uri().path();
+    if let Some(rest) = path.strip_prefix("/font/") {
+        return handle_font(app, rest);
+    }
     let Some(rest) = path.strip_prefix("/img/") else {
         return not_found();
     };
@@ -287,6 +299,47 @@ fn handle_protocol(app: &AppHandle, request: Request<Vec<u8>>) -> Response<Vec<u
             .body(bytes)
             .unwrap_or_else(|_| not_found()),
         Err(_) => not_found(),
+    }
+}
+
+/// 字体协议：sb://localhost/font/<face_id>。@font-face 跨源加载字体，必须带 CORS 头。
+fn handle_font(app: &AppHandle, rest: &str) -> Response<Vec<u8>> {
+    let Some(face_id) = rest
+        .trim_end_matches('/')
+        .parse::<i64>()
+        .ok()
+    else {
+        return not_found();
+    };
+
+    let state = app.state::<ViewerState>();
+    let guard = match state.db.lock() {
+        Ok(guard) => guard,
+        Err(_) => return not_found(),
+    };
+    let Some(session) = guard.as_ref() else {
+        return not_found();
+    };
+    match core_db::read_font_face(&session.conn, face_id) {
+        Ok(Some((bytes, format))) => Response::builder()
+            .status(200)
+            .header("Content-Type", font_mime(&format))
+            .header("Access-Control-Allow-Origin", "*")
+            .header("Cross-Origin-Resource-Policy", "cross-origin")
+            .header("Cache-Control", "public, max-age=31536000, immutable")
+            .body(bytes)
+            .unwrap_or_else(|_| not_found()),
+        _ => not_found(),
+    }
+}
+
+fn font_mime(format: &str) -> &'static str {
+    match format {
+        "woff2" => "font/woff2",
+        "woff" => "font/woff",
+        "ttf" => "font/ttf",
+        "otf" => "font/otf",
+        _ => "application/octet-stream",
     }
 }
 
@@ -376,6 +429,7 @@ pub fn run() {
             albums,
             album,
             home_photos,
+            fonts,
             reveal_database
         ])
         .build(tauri::generate_context!())

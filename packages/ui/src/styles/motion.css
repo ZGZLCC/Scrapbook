@@ -1,0 +1,91 @@
+/* 翻页转场：墙的分页、打开页面、上一篇 / 下一篇、回到页面墙。 */
+
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: 480ms;
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+    animation-fill-mode: both;
+  }
+
+  ::view-transition-old(root) {
+    animation-name: sb-page-leave;
+    animation-duration: 220ms;
+    animation-timing-function: ease-out;
+  }
+
+  ::view-transition-new(root) {
+    animation-name: sb-page-enter;
+  }
+
+  html[data-page-dir='forward'] ::view-transition-new(root) {
+    animation-name: sb-page-enter-forward;
+  }
+
+  html[data-page-dir='back'] ::view-transition-new(root) {
+    animation-name: sb-page-enter-back;
+  }
+}
+
+@keyframes sb-page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes sb-page-enter-forward {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes sb-page-enter-back {
+  from {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes sb-page-leave {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+  }
+}
+
+/* 没有 View Transitions 的旧 WebKit：给新页面一个轻量的入场。 */
+@supports not (view-transition-name: none) {
+  @media (prefers-reduced-motion: no-preference) {
+    html[data-page-dir='forward'] .page-main:not(:has(.wall)),
+    html[data-page-dir='forward'] .wall,
+    html[data-page-dir='forward'] .welcome {
+      animation: sb-page-enter-forward 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    html[data-page-dir='back'] .page-main:not(:has(.wall)),
+    html[data-page-dir='back'] .wall,
+    html[data-page-dir='back'] .welcome {
+      animation: sb-page-enter-back 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+  }
+}

@@ -123,7 +123,7 @@ fn run_inspect(path: PathBuf) -> Result<()> {
     let info = db::db_info(&connection, &path)?;
     println!("{}", serde_json::to_string_pretty(&info)?);
     let albums = db::list_albums(&connection, true)?;
-    println!("\n相册（{}）:", albums.len());
+    println!("\n页面（{}）:", albums.len());
     for album in albums {
         println!(
             "  {:<18} {:<18} {:>3} 张  {}{}",
@@ -150,10 +150,10 @@ fn run_demo(out: PathBuf) -> Result<()> {
     }
     let mut connection = db::create_database(&out)?;
     let mut settings = Settings::default();
-    settings.title = "示例相册".into();
+    settings.title = "示例页面".into();
     settings.subtitle = "Scrapbook Demo".into();
     settings.description = "公开仓库里的占位示例，照片是脚本生成的渐变图。".into();
-    settings.hero.title = "示例相册".into();
+    settings.hero.title = "示例页面".into();
     settings.hero.subtitle = "照片由脚本生成".into();
     db::write_settings(&connection, &settings)?;
 
@@ -169,7 +169,7 @@ fn run_demo(out: PathBuf) -> Result<()> {
 
     for album_index in 0..6 {
         let slug = format!("demo-{:02}", album_index + 1);
-        let title = format!("示例相册 {}", album_index + 1);
+        let title = format!("示例页面 {}", album_index + 1);
         let published_at = format!("2025-{:02}-{:02}", (album_index % 12) + 1, 8 + album_index);
         let mut photos = Vec::new();
         let mut ok_images = Vec::new();

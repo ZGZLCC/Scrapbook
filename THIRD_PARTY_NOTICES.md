@@ -27,7 +27,16 @@ Scrapbook 的代码以 MIT 发布。它依赖以下开源项目（大致按用�
 
 ## 字体
 
-Scrapbook 不打包中文字体，使用操作系统的衬线字体（Windows：SimSun / 宋体；macOS：Songti SC），因此不会引入额外的字体许可证，也让安装包保持在 3 MB 左右。
+Studio 内置一套默认字体库（`packages/ui/src/fonts/`，约 8.7 MB woff2 分片），新建或首次打开数据库时写进 `.scrapbook`；阅读器安装包不带字体。全部按 SIL Open Font License 1.1 分发：
+
+| 字体 | 来源 | 许可证 |
+| --- | --- | --- |
+| [Noto Serif SC](https://fonts.google.com/noto/specimen/Noto+Serif+SC) | Google Fonts / `@fontsource/noto-serif-sc` | OFL-1.1 |
+| [EB Garamond](https://github.com/octaviopardo/EBGaramond12) | `@fontsource/eb-garamond` | OFL-1.1 |
+| [LXGW Bright](https://github.com/lxgw/LxgwBright) | `@chinese-fonts/lxgwwenkaibright` | OFL-1.1 |
+| [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) | `@fontsource-variable/jetbrains-mono` | OFL-1.1 |
+
+许可证全文见 [packages/ui/src/fonts/LICENSE.md](./packages/ui/src/fonts/LICENSE.md)，并随 Studio / 阅读器放在 `resources/fonts-LICENSE.md`。
 
 ## 示例数据库
 

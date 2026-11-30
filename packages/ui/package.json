@@ -10,7 +10,13 @@
       "types": "./src/index.ts",
       "default": "./src/index.ts"
     },
-    "./styles.css": "./src/styles/index.css"
+    "./styles.css": "./src/styles/index.css",
+    "./fonts": {
+      "svelte": "./src/fonts/library.ts",
+      "types": "./src/fonts/library.ts",
+      "default": "./src/fonts/library.ts"
+    },
+    "./fonts.css": "./src/fonts/fonts.css"
   },
   "dependencies": {
     "@scrapbook/shared": "workspace:*",

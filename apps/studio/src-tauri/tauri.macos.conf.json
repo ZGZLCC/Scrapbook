@@ -2,7 +2,8 @@
   "bundle": {
     "resources": [
       "resources/ffmpeg",
-      "resources/ffmpeg-LICENSE.txt"
+      "resources/ffmpeg-LICENSE.txt",
+      "resources/fonts-LICENSE.md"
     ]
   }
 }

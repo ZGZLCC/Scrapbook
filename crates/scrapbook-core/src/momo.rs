@@ -152,7 +152,7 @@ pub fn import_momo(
         let Some(dir) = entry.path().parent() else {
             continue;
         };
-        let rel = dir.strip_prefix(&blog).with_context(|| "相册路径异常")?;
+        let rel = dir.strip_prefix(&blog).with_context(|| "页面路径异常")?;
         let slug = rel.to_string_lossy().replace('\\', "/");
         if slug.split('/').any(|part| part.starts_with('_') || part.starts_with('.')) {
             report.skipped.push(slug);
@@ -375,7 +375,7 @@ pub fn import_momo(
     progress(ImportProgress {
         phase: ImportPhase::Done,
         message: format!(
-            "{} 个相册 / {} 张照片 / {} 张首页图",
+            "{} 个页面 / {} 张照片 / {} 张首页图",
             report.albums, report.photos, report.home_photos
         ),
         current: report.albums,

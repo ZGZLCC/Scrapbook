@@ -10,7 +10,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::{bail, Context, Result as AnyResult};
 use apple_codesign::{SigningSettings, UnifiedSigner};
-use image::{DynamicImage, ImageFormat, Rgba, RgbaImage};
+use image::{DynamicImage, ImageFormat};
 use plist::Value as PlistValue;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
@@ -66,8 +66,8 @@ pub fn templates(app: &AppHandle) -> GiftTemplates {
     }
 }
 
-pub fn preview(conn: &Connection, icon_path: Option<&str>) -> AnyResult<Vec<u8>> {
-    let assets = build_icon_assets(conn, icon_path)?;
+pub fn preview(_conn: &Connection, icon_path: Option<&str>) -> AnyResult<Vec<u8>> {
+    let assets = build_icon_assets(icon_path)?;
     Ok(assets.png_256)
 }
 
@@ -78,7 +78,7 @@ pub fn create(conn: &Connection, options: &GiftOptions, app: &AppHandle) -> Resu
     }
     let name = safe_name(&options.name);
     let settings = core_db::read_settings(conn).map_err(to_err)?;
-    let icon = build_icon_assets(conn, options.icon_path.as_deref()).map_err(to_err)?;
+    let icon = build_icon_assets(options.icon_path.as_deref()).map_err(to_err)?;
 
     let stamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -152,7 +152,7 @@ fn create_windows(
     #[cfg(not(windows))]
     {
         warning = Some(
-            "在非 Windows 上生成的 Windows 礼品 exe，文件图标不会改；运行后的窗口/任务栏图标会用封面图。"
+            "在非 Windows 上生成的 Windows 礼品 exe，文件图标不会改；运行后的窗口/任务栏图标会用所选图标。"
                 .to_string(),
         );
     }
@@ -277,13 +277,13 @@ fn create_macos(
     result
 }
 
-fn build_icon_assets(conn: &Connection, icon_path: Option<&str>) -> AnyResult<IconAssets> {
+fn build_icon_assets(icon_path: Option<&str>) -> AnyResult<IconAssets> {
     let image = match icon_path {
         Some(path) if !path.trim().is_empty() => {
             let bytes = fs::read(path).with_context(|| format!("读取图标失败：{path}"))?;
             image::load_from_memory(&bytes).context("无法解析图标图片")?
         }
-        _ => auto_icon_image(conn)?,
+        _ => app_icon_image()?,
     };
     let image = square_crop(image);
 
@@ -313,24 +313,11 @@ fn build_icon_assets(conn: &Connection, icon_path: Option<&str>) -> AnyResult<Ic
     })
 }
 
-fn auto_icon_image(conn: &Connection) -> AnyResult<DynamicImage> {
-    let hash = core_db::list_home_photos(conn)?
-        .into_iter()
-        .next()
-        .map(|photo| photo.blob_hash)
-        .or_else(|| {
-            core_db::list_albums(conn, true)
-                .ok()
-                .and_then(|albums| albums.into_iter().find_map(|album| album.cover_hash))
-        });
-    if let Some(hash) = hash {
-        if let Ok(bytes) = core_db::read_image(conn, &hash, core_db::ImageSize::Full) {
-            if let Ok(image) = image::load_from_memory(&bytes) {
-                return Ok(image);
-            }
-        }
-    }
-    Ok(default_icon_image())
+/// 礼品默认图标 = 阅读器当前的应用图标。构建时直接嵌入仓库里的图标，
+/// 换图标后重新构建 Studio 就会跟着更新。
+fn app_icon_image() -> AnyResult<DynamicImage> {
+    image::load_from_memory(include_bytes!("../../../../assets/icon/source.png"))
+        .context("内置应用图标无法解析")
 }
 
 fn square_crop(image: DynamicImage) -> DynamicImage {
@@ -374,26 +361,6 @@ fn make_icns(pngs: &[(u32, Vec<u8>)]) -> Vec<u8> {
         out.extend(bytes);
     }
     out
-}
-
-fn default_icon_image() -> DynamicImage {
-    let size = 1024u32;
-    let mut image = RgbaImage::new(size, size);
-    for y in 0..size {
-        let ratio = y as f32 / (size - 1) as f32;
-        for x in 0..size {
-            let dx = x as f32 - size as f32 * 0.62;
-            let dy = y as f32 - size as f32 * 0.34;
-            let glow = (1.0 - (dx * dx + dy * dy).sqrt() / (size as f32 * 0.3))
-                .clamp(0.0, 1.0)
-                .powf(1.7);
-            let r = (246.0 * (1.0 - ratio) + 118.0 * ratio + glow * 40.0).clamp(0.0, 255.0);
-            let g = (205.0 * (1.0 - ratio) + 150.0 * ratio + glow * 32.0).clamp(0.0, 255.0);
-            let b = (170.0 * (1.0 - ratio) + 186.0 * ratio + glow * 20.0).clamp(0.0, 255.0);
-            image.put_pixel(x, y, Rgba([r as u8, g as u8, b as u8, 255]));
-        }
-    }
-    DynamicImage::ImageRgba8(image)
 }
 
 fn safe_name(input: &str) -> String {
@@ -791,6 +758,15 @@ fn patch_windows_icon(_exe: &Path, _entries: &[(u32, Vec<u8>)]) -> AnyResult<boo
 mod tests {
     use super::*;
     use std::io::Read;
+
+    #[test]
+    fn default_gift_icon_is_the_app_icon() {
+        let assets = build_icon_assets(None).unwrap();
+        let image = image::load_from_memory(&assets.png_256).unwrap();
+        assert_eq!((image.width(), image.height()), (256, 256));
+        assert!(!assets.ico_entries.is_empty());
+        assert_eq!(&assets.icns[0..4], b"icns");
+    }
 
     #[test]
     fn icns_has_expected_entries() {

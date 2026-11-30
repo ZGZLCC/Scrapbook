@@ -62,11 +62,11 @@
     const cleanSlug = slug.trim();
     const cleanTitle = title.trim();
     if (!cleanSlug) {
-      formError = '相册名不能为空';
+      formError = '页面名不能为空';
       return;
     }
     if (albums.some((album) => album.slug === cleanSlug)) {
-      formError = '这个相册名已经存在';
+      formError = '这个页面名已经存在';
       return;
     }
     submitting = true;
@@ -90,7 +90,7 @@
     </div>
     <button class="momo-btn momo-btn--primary" type="button" onclick={openCreate}>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
-      新建相册
+      新建页面
     </button>
   </div>
 
@@ -98,7 +98,7 @@
     <form class="new-panel" onsubmit={(event) => { event.preventDefault(); void submit(); }}>
       <div class="new-fields">
         <label class="field">
-          <span class="momo-label">相册名（文件夹名）</span>
+          <span class="momo-label">页面名（文件夹名）</span>
           <input class="momo-field" bind:value={slug} placeholder="25-05-04" />
         </label>
         <label class="field">
@@ -123,10 +123,10 @@
   {#if filtered.length === 0}
     <div class="empty-state">
       {#if albums.length === 0}
-        <p>还没有相册。</p>
-        <p>点右上角「新建相册」，给这次旅行或这一天起个名字。</p>
+        <p>还没有页面。</p>
+        <p>点右上角「新建页面」，给这次旅行或这一天起个名字。</p>
       {:else}
-        <p>没有匹配「{query}」的相册。</p>
+        <p>没有匹配「{query}」的页面。</p>
       {/if}
     </div>
   {:else}
@@ -153,7 +153,7 @@
               {#if album.description}<p class="album-desc">{album.description}</p>{/if}
             </div>
           </button>
-          <button class="album-delete" type="button" title="删除相册" aria-label={`删除 ${album.title}`} onclick={() => onDelete(album.slug)}>
+          <button class="album-delete" type="button" title="删除页面" aria-label={`删除 ${album.title}`} onclick={() => onDelete(album.slug)}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="M19 6l-1 14H6L5 6" /><path d="M10 11v5" /><path d="M14 11v5" /></svg>
           </button>
         </article>

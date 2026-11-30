@@ -198,14 +198,14 @@
             {/if}
           </div>
           <div class="gift-icon-actions">
-            <p>{iconPath ? fileName(iconPath) : '自动使用数据库封面'}</p>
+            <p>{iconPath ? fileName(iconPath) : '默认使用应用图标'}</p>
             <div class="gift-inline">
               <button class="momo-btn momo-btn--sm" type="button" onclick={chooseIcon} disabled={busy || loadingIcon}>
                 选择图片…
               </button>
               {#if iconPath}
                 <button class="momo-btn momo-btn--sm momo-btn--ghost" type="button" onclick={resetIcon} disabled={busy || loadingIcon}>
-                  恢复自动
+                  恢复默认
                 </button>
               {/if}
             </div>
@@ -243,7 +243,7 @@
         </div>
         <p class="gift-hint">
           {#if format === 'windows'}
-            生成单个 exe；文件图标会用你选的图片，运行后的窗口图标也用封面。
+            生成单个 exe；文件图标和运行后的窗口图标都用所选图标（默认是应用图标）。
           {:else}
             生成 zip（内含改好名字和图标的 .app）；对方解压后右键「打开」一次，之后双击即可。
             {#if !isMacHost}

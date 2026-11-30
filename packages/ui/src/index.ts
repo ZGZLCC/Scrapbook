@@ -10,3 +10,17 @@ export { default as Lightbox } from './components/Lightbox.svelte';
 export { renderBody } from './markdown';
 export type { RenderContext, PhotoLookup, ImageSize } from './markdown';
 export { reveal, masonry } from './actions';
+export { pageTransition } from './transitions';
+export type { PageDirection } from './transitions';
+export {
+  FONT_ROLES,
+  FONT_ROLE_LABELS,
+  applyRootFonts,
+  fontFaceCss,
+  fontStacks,
+  fontVars,
+  installFontFaces,
+  resetRootFonts,
+  selectedFamilies,
+  waitForFonts,
+} from './fontRuntime';

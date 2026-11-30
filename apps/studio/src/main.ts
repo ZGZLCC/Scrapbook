@@ -1,3 +1,4 @@
+import '@scrapbook/ui/fonts.css';
 import '@scrapbook/ui/styles.css';
 import './app.css';
 import './gift-dialog.css';

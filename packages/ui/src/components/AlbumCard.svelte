@@ -8,6 +8,7 @@
     index = 0,
     imageUrl,
     onOpen,
+    coverFit = 'natural',
     showDate = true,
     showCount = true,
     showDescription = true,
@@ -17,6 +18,7 @@
     index?: number;
     imageUrl: (hash: string, size: ImageSize) => string;
     onOpen: (slug: string) => void;
+    coverFit?: 'natural' | 'crop' | string;
     showDate?: boolean;
     showCount?: boolean;
     showDescription?: boolean;
@@ -25,7 +27,9 @@
 
   const isText = $derived(album.photoCount === 0 || album.refCount === 0 || !album.coverHash);
   const cover = $derived(album.coverHash ? imageUrl(album.coverHash, 'thumb') : null);
+  const crop = $derived(coverFit === 'crop');
   const coverRatio = $derived.by(() => {
+    if (crop) return 4 / 3;
     if (!album.coverWidth || !album.coverHeight) return 4 / 3;
     const ratio = album.coverWidth / album.coverHeight;
     return Math.min(1.9, Math.max(0.6, ratio));
@@ -48,7 +52,7 @@
   {#if cover && !isText}
     <div
       class="album-card-media"
-      style={`--cover-ratio:${coverRatio};${lqip && album.coverHash
+      style={`--cover-ratio:${coverRatio};--cover-fit:${crop ? 'cover' : 'contain'};${lqip && album.coverHash
         ? `background-image:url(${imageUrl(album.coverHash, 'preview')});background-size:cover;background-position:center`
         : ''}`}
     >

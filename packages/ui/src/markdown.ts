@@ -29,7 +29,7 @@ export interface PhotoLookup {
 export type ImageSize = 'thumb' | 'full' | 'preview';
 
 export interface RenderContext {
-  /** 相册标题：正文第一个 h1 与它完全相同时跳过，避免页头和正文重复 */
+  /** 页面标题：正文第一个 h1 与它完全相同时跳过，避免页头和正文重复 */
   title?: string;
   imageUrl: (hash: string, size: ImageSize) => string;
   resolvePhoto: (filename: string) => PhotoLookup | undefined;

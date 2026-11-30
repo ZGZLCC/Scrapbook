@@ -1,27 +1,42 @@
 <script lang="ts">
-  import type { HomePhoto, ImageSize, Settings } from '@scrapbook/shared';
+  import { onMount } from 'svelte';
+  import { open as openDialog } from '@tauri-apps/plugin-dialog';
+  import type { FontFamily, HomePhoto, ImageSize, Settings } from '@scrapbook/shared';
+  import { formatBytes } from '@scrapbook/shared';
+  import { FONT_ROLES, FONT_ROLE_LABELS } from '@scrapbook/ui';
   import { api } from '../lib/tauri';
 
   let {
     settings,
     homePhotos,
+    fonts,
+    canRestoreDefaults = false,
     imageUrl,
     onSaved,
     onDirtyChange,
     onError,
+    onToast,
+    onFontsChanged,
+    onEnsureDefaults,
   }: {
     settings: Settings;
     homePhotos: HomePhoto[];
+    fonts: FontFamily[];
+    canRestoreDefaults?: boolean;
     imageUrl: (hash: string, size: ImageSize) => string;
     onSaved: (message?: string) => Promise<void>;
     onDirtyChange: (dirty: boolean) => void;
     onError: (cause: unknown) => void;
+    onToast: (message: string, duration?: number) => void;
+    onFontsChanged: () => Promise<void>;
+    onEnsureDefaults: () => Promise<Settings | null>;
   } = $props();
 
   let draft = $state<Settings>(JSON.parse(JSON.stringify(settings)) as Settings);
   let original = $state(JSON.stringify(draft));
   let dirty = $derived(JSON.stringify(draft) !== original);
   let saving = $state(false);
+  let importing = $state(false);
 
   $effect(() => {
     onDirtyChange(dirty);
@@ -44,13 +59,92 @@
   function setFixedHash(value: string) {
     draft.hero.fixedHash = value || null;
   }
+
+  function setHeroMode(value: string) {
+    draft.hero.mode = value;
+    if (value === 'fixed') {
+      const exists = homePhotos.some(
+        (photo) => photo.blobHash === draft.hero.fixedHash,
+      );
+      if (!exists) draft.hero.fixedHash = homePhotos[0]?.blobHash ?? null;
+    }
+  }
+
+  onMount(() => {
+    if (draft.hero.mode !== 'fixed') return;
+    const exists = homePhotos.some((photo) => photo.blobHash === draft.hero.fixedHash);
+    if (!exists && homePhotos[0]) draft.hero.fixedHash = homePhotos[0].blobHash;
+  });
+
+  function setFont(role: (typeof FONT_ROLES)[number], value: string) {
+    draft.fonts[role] = value ? Number(value) : null;
+  }
+
+  function fontBytes(font: FontFamily): number {
+    return font.faces.reduce((sum, face) => sum + (face.size || 0), 0);
+  }
+
+  async function importFonts() {
+    if (importing) return;
+    const selected = await openDialog({
+      multiple: true,
+      directory: false,
+      filters: [{ name: '字体', extensions: ['ttf', 'otf', 'woff', 'woff2'] }],
+    });
+    const paths = selected == null ? [] : Array.isArray(selected) ? selected : [selected];
+    if (paths.length === 0) return;
+
+    importing = true;
+    let imported = 0;
+    try {
+      for (const path of paths) {
+        await api.importFont(path);
+        imported += 1;
+      }
+      await onFontsChanged();
+      onToast(`已导入 ${imported} 个字体`);
+    } catch (cause) {
+      onError(cause);
+    } finally {
+      importing = false;
+    }
+  }
+
+  async function deleteFont(font: FontFamily) {
+    if (
+      !window.confirm(
+        `从数据库里删除字体「${font.label}」？删除后需要在设置里重新选择字体，保存后生效。`,
+      )
+    ) {
+      return;
+    }
+    try {
+      await api.deleteFont(font.id);
+      for (const role of FONT_ROLES) {
+        if (draft.fonts[role] === font.id) draft.fonts[role] = null;
+      }
+      await onFontsChanged();
+      onToast('字体已删除，记得保存设置');
+    } catch (cause) {
+      onError(cause);
+    }
+  }
+
+  async function ensureDefaults() {
+    const next = await onEnsureDefaults();
+    if (!next) return;
+    draft.fonts = JSON.parse(JSON.stringify(next.fonts));
+    const baseline = JSON.parse(original);
+    baseline.fonts = next.fonts;
+    original = JSON.stringify(baseline);
+  }
 </script>
 
 <div class="settings-page">
   <header class="section-head">
     <div>
       <h2>站点设置</h2>
-      <p>这些设置存在数据库里，跟着这本相册一起分享。</p>
+      <p>这些设置存在数据库里，跟着这个数据库一起分享。</p>
     </div>
   </header>
 
@@ -81,7 +175,11 @@
       </label>
       <label class="field">
         <span class="momo-label">播放方式</span>
-        <select class="momo-field" bind:value={draft.hero.mode}>
+        <select
+          class="momo-field"
+          value={draft.hero.mode}
+          onchange={(event) => setHeroMode(event.currentTarget.value)}
+        >
           <option value="carousel">顺序轮播</option>
           <option value="random">随机轮播</option>
           <option value="fixed">固定一张</option>
@@ -95,11 +193,12 @@
         <span class="momo-label">切换动画</span>
         <select class="momo-field" bind:value={draft.hero.transition}>
           <option value="fade">淡入淡出</option>
+          <option value="slide">向左滑动</option>
           <option value="none">直接切换</option>
         </select>
       </label>
       <label class="field">
-        <span class="momo-label">淡入淡出时长（秒）</span>
+        <span class="momo-label">动画时长（秒）</span>
         <input
           class="momo-field"
           type="number"
@@ -115,9 +214,12 @@
         <select
           class="momo-field"
           value={draft.hero.fixedHash ?? ''}
+          disabled={draft.hero.mode !== 'fixed'}
           onchange={(event) => setFixedHash(event.currentTarget.value)}
         >
-          <option value="">第一张</option>
+          {#if homePhotos.length === 0}
+            <option value="">没有首页照片</option>
+          {/if}
           {#each homePhotos as photo (photo.id)}
             <option value={photo.blobHash}>{photo.filename}</option>
           {/each}
@@ -139,7 +241,7 @@
   </section>
 
   <section class="settings-section">
-    <h3>相册墙</h3>
+    <h3>页面墙</h3>
     <div class="settings-grid settings-grid--4">
       <label class="field">
         <span class="momo-label">列数</span>
@@ -171,6 +273,13 @@
           <option value="prevnext">上一页 / 下一页</option>
         </select>
       </label>
+      <label class="field">
+        <span class="momo-label">页面墙封面</span>
+        <select class="momo-field" bind:value={draft.wall.coverFit}>
+          <option value="natural">完整图片（不裁剪）</option>
+          <option value="crop">自动裁剪（统一比例）</option>
+        </select>
+      </label>
       <label class="check-field">
         <input type="checkbox" bind:checked={draft.wall.showDate} />
         <span>显示日期</span>
@@ -191,7 +300,7 @@
   </section>
 
   <section class="settings-section">
-    <h3>相册页</h3>
+    <h3>页面</h3>
     <div class="settings-grid settings-grid--4">
       <label class="field">
         <span class="momo-label">照片间距 px</span>
@@ -253,6 +362,14 @@
   <section class="settings-section">
     <h3>观感</h3>
     <div class="settings-grid">
+      <label class="field">
+        <span class="momo-label">阅读器主题</span>
+        <select class="momo-field" bind:value={draft.theme.mode}>
+          <option value="system">跟随系统</option>
+          <option value="light">亮色</option>
+          <option value="dark">暗色</option>
+        </select>
+      </label>
       <label class="check-field">
         <input type="checkbox" bind:checked={draft.theme.lqip} />
         <span>图片弥散占位（LQIP）</span>
@@ -264,7 +381,176 @@
     </div>
   </section>
 
+  <section class="settings-section">
+    <h3>字体</h3>
+    <p class="font-hint">
+      字体文件存在当前数据库里，跟着数据库一起分享；阅读器安装包不带字体。选「系统默认」就不嵌入字体。
+      导入字体前请自行确认该字体允许随数据库分发。
+    </p>
+
+    <div class="settings-grid">
+      {#each FONT_ROLES as role (role)}
+        <label class="field">
+          <span class="momo-label">{FONT_ROLE_LABELS[role]}</span>
+          <select
+            class="momo-field"
+            value={draft.fonts[role] ?? ''}
+            onchange={(event) => setFont(role, event.currentTarget.value)}
+          >
+            <option value="">系统默认</option>
+            {#each fonts as font (font.id)}
+              <option value={font.id}>{font.label}</option>
+            {/each}
+          </select>
+        </label>
+      {/each}
+    </div>
+
+    <div class="font-library">
+      <div class="font-library-head">
+        <span class="momo-label">数据库里的字体 · {fonts.length}</span>
+        <div class="font-library-actions">
+          <button
+            class="momo-btn momo-btn--sm"
+            type="button"
+            onclick={importFonts}
+            disabled={importing}
+          >
+            {importing ? '导入中…' : '导入字体…'}
+          </button>
+          {#if canRestoreDefaults}
+            <button
+              class="momo-btn momo-btn--sm momo-btn--primary"
+              type="button"
+              onclick={ensureDefaults}
+            >
+              补全默认字体
+            </button>
+          {/if}
+        </div>
+      </div>
+
+      {#if fonts.length === 0}
+        <p class="font-empty">这个数据库还没有字体；阅读器会用系统默认字体。</p>
+      {:else}
+        <ul class="font-list">
+          {#each fonts as font (font.id)}
+            <li class="font-item">
+              <div class="font-item-main">
+                <span class="font-item-name">{font.label}</span>
+                <span class="font-item-meta">
+                  {font.source === 'builtin' ? '内置' : '导入'} · {font.faces.length} 个文件 · {formatBytes(
+                    fontBytes(font),
+                  )}
+                </span>
+              </div>
+              <button class="font-remove" type="button" onclick={() => deleteFont(font)}>
+                删除
+              </button>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </div>
+  </section>
+
   <p class="settings-note">
     设置保存在当前数据库里；改完保存后，用 Viewer 打开这个数据库就能看到效果。轮播图在「首页照片」里管理。
   </p>
 </div>
+
+<style>
+  .font-hint {
+    margin: 0 0 var(--momo-space-4);
+    max-width: 46em;
+    font-family: var(--momo-font-sans);
+    font-size: var(--momo-font-size-sm);
+    line-height: var(--momo-leading-relaxed);
+    color: var(--text-color-70);
+  }
+
+  .font-library {
+    margin-top: var(--momo-space-4);
+    padding: var(--momo-space-4);
+    border: 1px solid var(--border-color);
+    border-radius: var(--momo-radius-lg);
+    background: #fbfbf8;
+  }
+
+  .font-library-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--momo-space-3);
+  }
+
+  .font-library-head .momo-label {
+    margin: 0;
+  }
+
+  .font-library-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--momo-space-2);
+  }
+
+  .font-list {
+    margin: var(--momo-space-3) 0 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .font-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--momo-space-3);
+    padding: 8px 10px;
+    border: 1px solid var(--border-color);
+    border-radius: var(--momo-radius-md);
+    background: var(--surface-color);
+  }
+
+  .font-item-main {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .font-item-name {
+    font-family: var(--momo-font-sans);
+    font-size: var(--momo-font-size-sm);
+    font-weight: var(--momo-font-weight-semibold);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .font-item-meta {
+    font-family: var(--momo-font-sans);
+    font-size: var(--momo-font-size-2xs);
+    color: var(--text-color-30);
+  }
+
+  .font-remove {
+    flex: none;
+    padding: 2px 8px;
+    border: 1px solid #f0c7c2;
+    border-radius: var(--momo-radius-sm);
+    background: #fff7f6;
+    color: #b42318;
+    font-family: var(--momo-font-sans);
+    font-size: var(--momo-font-size-xs);
+  }
+
+  .font-empty {
+    margin: var(--momo-space-3) 0 0;
+    font-family: var(--momo-font-sans);
+    font-size: var(--momo-font-size-sm);
+    color: var(--text-color-30);
+  }
+</style>

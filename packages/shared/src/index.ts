@@ -21,6 +21,8 @@ export interface WallSettings {
   gap: number;
   radius: number;
   perPage: number;
+  /** natural = 封面按原图比例完整显示；crop = 统一比例自动裁剪 */
+  coverFit: 'natural' | 'crop' | string;
   showDate: boolean;
   showCount: boolean;
   showDescription: boolean;
@@ -46,8 +48,39 @@ export interface ViewerSettings {
 }
 
 export interface ThemeSettings {
+  /** system = 跟随系统；light / dark = 强制亮色 / 暗色 */
+  mode: 'system' | 'light' | 'dark' | string;
   lqip: boolean;
   aos: boolean;
+}
+
+/** 字体在版式里的四种用途，分别对应一个 CSS 变量。 */
+export type FontRole = 'serif' | 'display' | 'sans' | 'mono';
+
+/** 每类用途选一个字体；null = 用系统默认字体。 */
+export interface FontSelection {
+  serif: number | null;
+  display: number | null;
+  sans: number | null;
+  mono: number | null;
+}
+
+export interface FontFaceInfo {
+  id: number;
+  weight: string;
+  style: string;
+  /** 空字符串表示这个字体文件覆盖全部字符 */
+  unicodeRange: string;
+  format: string;
+  size: number;
+}
+
+export interface FontFamily {
+  id: number;
+  label: string;
+  /** builtin = Studio 自带；imported = 用户导入 */
+  source: string;
+  faces: FontFaceInfo[];
 }
 
 export interface Settings {
@@ -59,6 +92,7 @@ export interface Settings {
   album: AlbumSettings;
   viewer: ViewerSettings;
   theme: ThemeSettings;
+  fonts: FontSelection;
 }
 
 export interface AlbumSummary {

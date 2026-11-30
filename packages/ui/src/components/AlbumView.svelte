@@ -3,6 +3,7 @@
   import type { AlbumDetail, ImageSize, Settings } from '@scrapbook/shared';
   import { formatDate } from '@scrapbook/shared';
   import { renderBody } from '../markdown';
+  import { reveal } from '../actions';
   import Lightbox from './Lightbox.svelte';
 
   let {
@@ -16,7 +17,7 @@
     settings: Settings;
     imageUrl: (hash: string, size: ImageSize) => string;
     onBack: () => void;
-    onOpenAlbum: (slug: string) => void;
+    onOpenAlbum: (slug: string, direction?: 'forward' | 'back') => void;
   } = $props();
 
   let bodyEl = $state<HTMLElement>();
@@ -45,6 +46,13 @@
     });
   });
 
+  /** 页面墙从新到旧时，阅读顺序的「下一篇」是更早的页面；旧到新时反过来。 */
+  const newestFirst = $derived(settings.wall.sort !== 'oldest');
+  const backLink = $derived(newestFirst ? detail.newer : detail.older);
+  const forwardLink = $derived(newestFirst ? detail.older : detail.newer);
+  const backLabel = $derived(newestFirst ? '更新' : '更早');
+  const forwardLabel = $derived(newestFirst ? '更早' : '更新');
+
   function onBodyClick(event: MouseEvent) {
     const target = (event.target as HTMLElement).closest('[data-full]') as HTMLElement | null;
     if (!target || !bodyEl?.contains(target)) return;
@@ -67,14 +75,15 @@
   });
 </script>
 
-<main class="page-main">
+<main class="page-main" class:no-aos={!settings.theme.aos}>
   <div class="page-shell">
     <article class="entry">
       <div class="page-intro">
         <div>
           <button class="page-intro-back" type="button" onclick={onBack}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <polyline points="15 18 9 12 15 6" />
+              <path d="M19 12H5" />
+              <path d="m12 19-7-7 7-7" />
             </svg>
             全部
           </button>
@@ -103,27 +112,29 @@
         {@html html}
       </div>
 
-      <nav class="entry-nav" aria-label="相册翻页">
-        {#if detail.older}
-          <button class="entry-nav-link" type="button" onclick={() => onOpenAlbum(detail.older!.slug)}>
+      <nav class="entry-nav" aria-label="页面翻页" use:reveal={{ kind: 'rise' }}>
+        {#if backLink}
+          <button class="entry-nav-link" type="button" onclick={() => onOpenAlbum(backLink.slug, 'back')}>
             <span class="entry-nav-label">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6" /></svg>
-              更早
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5" /><path d="m12 19-7-7 7-7" /></svg>
+              {backLabel}
             </span>
-            <span class="entry-nav-title">{detail.older.title}</span>
+            <span class="entry-nav-title">{backLink.title}</span>
           </button>
         {:else}
           <span class="entry-nav-empty"></span>
         {/if}
 
-        {#if detail.newer}
-          <button class="entry-nav-link entry-nav-link--next" type="button" onclick={() => onOpenAlbum(detail.newer!.slug)}>
+        {#if forwardLink}
+          <button class="entry-nav-link entry-nav-link--next" type="button" onclick={() => onOpenAlbum(forwardLink.slug, 'forward')}>
             <span class="entry-nav-label">
-              更新
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6" /></svg>
+              {forwardLabel}
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></svg>
             </span>
-            <span class="entry-nav-title">{detail.newer.title}</span>
+            <span class="entry-nav-title">{forwardLink.title}</span>
           </button>
+        {:else}
+          <span class="entry-nav-empty"></span>
         {/if}
       </nav>
     </article>

@@ -2,10 +2,14 @@
 
 export interface RevealOptions {
   delay?: number;
+  /** pop = 轻微放大上浮；rise = 只上浮，适合正文底部导航 */
+  kind?: 'pop' | 'rise';
 }
 
 export function reveal(node: HTMLElement, options: RevealOptions = {}) {
-  if (!node.hasAttribute('data-reveal')) node.setAttribute('data-reveal', 'pop');
+  if (!node.hasAttribute('data-reveal')) {
+    node.setAttribute('data-reveal', options.kind ?? 'pop');
+  }
   if (options.delay) node.style.setProperty('--reveal-delay', `${options.delay}ms`);
 
   if (!('IntersectionObserver' in window)) {

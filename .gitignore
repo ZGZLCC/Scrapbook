@@ -20,6 +20,7 @@ Thumbs.db
 apps/*/src-tauri/gen/
 
 _shots/
+.tmp/
 
 *.scrapbook-wal
 *.scrapbook-shm
@@ -31,3 +32,5 @@ test-sucai/
 # bundled ffmpeg binary (downloaded by script/prepare-ffmpeg.mjs)
 apps/studio/src-tauri/resources/ffmpeg.exe
 apps/studio/src-tauri/resources/ffmpeg
+# local development logs
+REPORT-*.md

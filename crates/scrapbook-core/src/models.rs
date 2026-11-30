@@ -5,7 +5,42 @@ use serde::{Deserialize, Serialize};
 /// SQLite 头里的 application_id：'SCRA'
 pub const APPLICATION_ID: i64 = 0x5343_5241;
 /// 当前 schema 版本。升级时在 db.rs 里按版本迁移。
-pub const SCHEMA_VERSION: i64 = 2;
+pub const SCHEMA_VERSION: i64 = 3;
+
+// ---------------------------------------------------------------------------
+// 字体
+// ---------------------------------------------------------------------------
+
+/// 字体在版式里的四种用途。
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FontSelection {
+    pub serif: Option<i64>,
+    pub display: Option<i64>,
+    pub sans: Option<i64>,
+    pub mono: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FontFaceInfo {
+    pub id: i64,
+    pub weight: String,
+    pub style: String,
+    pub unicode_range: String,
+    pub format: String,
+    pub size: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FontFamily {
+    pub id: i64,
+    pub label: String,
+    /// builtin = Studio 自带；imported = 用户导入
+    pub source: String,
+    pub faces: Vec<FontFaceInfo>,
+}
 
 // ---------------------------------------------------------------------------
 // 站点设置（每个数据库一套）
@@ -22,6 +57,7 @@ pub struct Settings {
     pub album: AlbumSettings,
     pub viewer: ViewerSettings,
     pub theme: ThemeSettings,
+    pub fonts: FontSelection,
 }
 
 impl Default for Settings {
@@ -35,6 +71,7 @@ impl Default for Settings {
             album: AlbumSettings::default(),
             viewer: ViewerSettings::default(),
             theme: ThemeSettings::default(),
+            fonts: FontSelection::default(),
         }
     }
 }
@@ -63,7 +100,7 @@ impl Default for HeroSettings {
     fn default() -> Self {
         Self {
             enable: true,
-            title: "追光者的相册".into(),
+            title: "追光者的 Scrapbook".into(),
             subtitle: "镜头下的生活".into(),
             mask: 0.45,
             mode: "carousel".into(),
@@ -82,6 +119,8 @@ pub struct WallSettings {
     pub gap: u32,
     pub radius: u32,
     pub per_page: u32,
+    /// natural = 封面按原图比例完整显示；crop = 统一比例自动裁剪
+    pub cover_fit: String,
     pub show_date: bool,
     pub show_count: bool,
     pub show_description: bool,
@@ -99,6 +138,7 @@ impl Default for WallSettings {
             gap: 20,
             radius: 15,
             per_page: 12,
+            cover_fit: "natural".into(),
             show_date: true,
             show_count: true,
             show_description: true,
@@ -158,6 +198,8 @@ impl Default for ViewerSettings {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ThemeSettings {
+    /// system = 跟随系统；light / dark = 强制亮色 / 暗色
+    pub mode: String,
     pub lqip: bool,
     pub aos: bool,
 }
@@ -165,6 +207,7 @@ pub struct ThemeSettings {
 impl Default for ThemeSettings {
     fn default() -> Self {
         Self {
+            mode: "system".into(),
             lqip: true,
             aos: true,
         }
@@ -189,7 +232,7 @@ pub struct AlbumSummary {
     pub cover_name: String,
     pub cover_width: Option<u32>,
     pub cover_height: Option<u32>,
-    /// 相册里实际存着的照片数
+    /// 页面里实际存着的照片数
     pub photo_count: i64,
     /// 正文里引用到的照片数（卡片上显示的张数）
     pub ref_count: i64,
@@ -358,5 +401,32 @@ impl ParsedFrontmatter {
             }
         }
         serde_json::Value::Object(map).to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn old_wall_json_without_cover_fit_defaults_to_natural() {
+        let wall: WallSettings = serde_json::from_str(r#"{"columns":4}"#).unwrap();
+        assert_eq!(wall.columns, 4);
+        assert_eq!(wall.cover_fit, "natural");
+        assert_eq!(wall.per_page, 12);
+    }
+
+    #[test]
+    fn settings_serialize_cover_fit_for_the_viewer() {
+        let json = serde_json::to_string(&Settings::default()).unwrap();
+        assert!(json.contains(r#""coverFit":"natural""#));
+        assert!(json.contains(r#""mode":"system""#));
+    }
+
+    #[test]
+    fn old_theme_json_without_mode_defaults_to_system() {
+        let theme: ThemeSettings = serde_json::from_str(r#"{"lqip":false}"#).unwrap();
+        assert!(!theme.lqip);
+        assert_eq!(theme.mode, "system");
     }
 }

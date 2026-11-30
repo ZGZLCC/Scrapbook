@@ -82,6 +82,30 @@ CREATE INDEX IF NOT EXISTS idx_photos_album ON photos(album_id, sort_order);
 CREATE INDEX IF NOT EXISTS idx_home_sort ON home_photos(sort_order);
 "#;
 
+/// 字体表单独一份，建库和旧库迁移共用。
+const FONTS_SCHEMA: &str = r#"
+CREATE TABLE IF NOT EXISTS fonts (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    label      TEXT NOT NULL,
+    source     TEXT NOT NULL DEFAULT 'imported',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS font_faces (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    font_id       INTEGER NOT NULL REFERENCES fonts(id) ON DELETE CASCADE,
+    weight        TEXT NOT NULL DEFAULT '400',
+    style         TEXT NOT NULL DEFAULT 'normal',
+    unicode_range TEXT NOT NULL DEFAULT '',
+    format        TEXT NOT NULL DEFAULT 'woff2',
+    size          INTEGER NOT NULL DEFAULT 0,
+    data          BLOB NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_font_faces_font ON font_faces(font_id);
+"#;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DbMode {
     Studio,
@@ -95,13 +119,13 @@ pub fn now() -> String {
 pub fn validate_slug(slug: &str) -> Result<()> {
     let slug = slug.trim();
     if slug.is_empty() {
-        bail!("相册名不能为空");
+        bail!("页面名不能为空");
     }
     if slug.len() > 200 || slug.contains("..") || slug.contains('\\') || slug.starts_with('/') {
-        bail!("相册名不能包含 ..、\\ 或以 / 开头");
+        bail!("页面名不能包含 ..、\\ 或以 / 开头");
     }
     if slug.chars().any(|ch| ch.is_control()) {
-        bail!("相册名包含控制字符");
+        bail!("页面名包含控制字符");
     }
     Ok(())
 }
@@ -122,6 +146,7 @@ pub fn create_database(path: &Path) -> Result<Connection> {
     let _ = conn.query_row("PRAGMA journal_mode = WAL", [], |row| row.get::<_, String>(0));
     conn.execute_batch("PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;")?;
     conn.execute_batch(SCHEMA)?;
+    conn.execute_batch(FONTS_SCHEMA)?;
     conn.pragma_update(None, "application_id", APPLICATION_ID)?;
     conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
 
@@ -209,6 +234,11 @@ fn migrate(conn: &Connection) -> Result<()> {
         )
         .context("升级旧数据库失败；如果数据库在只读位置，请先用新版 Studio 打开一次")?;
     }
+    if version < 3 {
+        conn.execute_batch(FONTS_SCHEMA)
+            .context("创建字体表失败；如果数据库在只读位置，请先用新版 Studio 打开一次")?;
+        conn.pragma_update(None, "user_version", 3)?;
+    }
     Ok(())
 }
 
@@ -247,6 +277,134 @@ pub fn write_settings(conn: &Connection, settings: &Settings) -> Result<()> {
     Ok(())
 }
 
+// ---------------------------------------------------------------------------
+// 字体
+// ---------------------------------------------------------------------------
+
+pub fn list_fonts(conn: &Connection) -> Result<Vec<FontFamily>> {
+    let mut stmt = conn.prepare("SELECT id, label, source FROM fonts ORDER BY id ASC")?;
+    let rows = stmt.query_map([], |row| {
+        Ok((
+            row.get::<_, i64>(0)?,
+            row.get::<_, String>(1)?,
+            row.get::<_, String>(2)?,
+        ))
+    })?;
+
+    let mut families = Vec::new();
+    for row in rows {
+        let (id, label, source) = row?;
+        let mut face_stmt = conn.prepare(
+            "SELECT id, weight, style, unicode_range, format, size
+             FROM font_faces WHERE font_id = ?1 ORDER BY id ASC",
+        )?;
+        let faces = face_stmt
+            .query_map(params![id], |row| {
+                Ok(FontFaceInfo {
+                    id: row.get(0)?,
+                    weight: row.get(1)?,
+                    style: row.get(2)?,
+                    unicode_range: row.get(3)?,
+                    format: row.get(4)?,
+                    size: row.get(5)?,
+                })
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        families.push(FontFamily {
+            id,
+            label,
+            source,
+            faces,
+        });
+    }
+    Ok(families)
+}
+
+pub fn create_font(conn: &Connection, label: &str, source: &str) -> Result<i64> {
+    let label = label.trim();
+    if label.is_empty() {
+        bail!("字体名称不能为空");
+    }
+    let timestamp = now();
+    conn.execute(
+        "INSERT INTO fonts(label, source, created_at, updated_at) VALUES (?1, ?2, ?3, ?3)",
+        params![label, source, timestamp],
+    )?;
+    Ok(conn.last_insert_rowid())
+}
+
+pub fn add_font_face(
+    conn: &Connection,
+    font_id: i64,
+    weight: &str,
+    style: &str,
+    unicode_range: &str,
+    format: &str,
+    data: &[u8],
+) -> Result<i64> {
+    if data.is_empty() {
+        bail!("字体文件是空的");
+    }
+    conn.execute(
+        "INSERT INTO font_faces(font_id, weight, style, unicode_range, format, size, data)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        params![
+            font_id,
+            weight,
+            style,
+            unicode_range,
+            format,
+            data.len() as i64,
+            data
+        ],
+    )?;
+    conn.execute(
+        "UPDATE fonts SET updated_at = ?1 WHERE id = ?2",
+        params![now(), font_id],
+    )?;
+    Ok(conn.last_insert_rowid())
+}
+
+pub fn delete_font(conn: &Connection, font_id: i64) -> Result<()> {
+    conn.execute("DELETE FROM fonts WHERE id = ?1", params![font_id])?;
+    touch(conn)?;
+    Ok(())
+}
+
+/// 读取一个字体分片，返回 (bytes, format)。
+pub fn read_font_face(conn: &Connection, face_id: i64) -> Result<Option<(Vec<u8>, String)>> {
+    conn.query_row(
+        "SELECT data, format FROM font_faces WHERE id = ?1",
+        params![face_id],
+        |row| Ok((row.get::<_, Vec<u8>>(0)?, row.get::<_, String>(1)?)),
+    )
+    .optional()
+    .map_err(Into::into)
+}
+
+/// 默认字体是否已经处理过。处理过之后用户删掉字体也不会再自动补回。
+pub fn fonts_seeded(conn: &Connection) -> Result<bool> {
+    Ok(conn
+        .query_row(
+            "SELECT value FROM meta WHERE key = 'fonts_seeded'",
+            [],
+            |row| row.get::<_, String>(0),
+        )
+        .optional()?
+        .as_deref()
+        == Some("1"))
+}
+
+pub fn mark_fonts_seeded(conn: &Connection) -> Result<()> {
+    conn.execute(
+        "INSERT INTO meta(key, value) VALUES ('fonts_seeded', '1')
+         ON CONFLICT(key) DO UPDATE SET value = '1'",
+        [],
+    )?;
+    touch(conn)?;
+    Ok(())
+}
+
 fn touch(conn: &Connection) -> Result<()> {
     conn.execute(
         "UPDATE meta SET value = ?1 WHERE key = 'updated_at'",
@@ -263,7 +421,7 @@ fn meta_value(conn: &Connection, key: &str) -> Result<String> {
 }
 
 // ---------------------------------------------------------------------------
-// 相册
+// 页面
 // ---------------------------------------------------------------------------
 
 pub fn list_albums(conn: &Connection, include_drafts: bool) -> Result<Vec<AlbumSummary>> {
@@ -352,11 +510,11 @@ pub fn get_album(conn: &Connection, slug: &str, include_drafts: bool) -> Result<
             },
         )
         .optional()?
-        .with_context(|| format!("相册不存在：{slug}"))?;
+        .with_context(|| format!("页面不存在：{slug}"))?;
 
     let (mut album, body) = row;
     if album.draft && !include_drafts {
-        bail!("相册不存在：{slug}");
+        bail!("页面不存在：{slug}");
     }
 
     let refs = body_image_refs(&body);
@@ -457,7 +615,7 @@ pub fn create_album(conn: &Connection, draft: &AlbumDraft) -> Result<()> {
             timestamp,
         ],
     )
-    .with_context(|| format!("相册「{}」已存在", draft.slug))?;
+    .with_context(|| format!("页面「{}」已存在", draft.slug))?;
     sync_cover(conn, &draft.slug, &draft.cover_name)?;
     touch(conn)?;
     Ok(())
@@ -495,7 +653,7 @@ pub fn update_album(conn: &Connection, draft: &AlbumDraft) -> Result<()> {
         ],
     )?;
     if affected == 0 {
-        bail!("相册不存在：{}", draft.slug);
+        bail!("页面不存在：{}", draft.slug);
     }
     sync_cover(conn, &draft.slug, &draft.cover_name)?;
     touch(conn)?;
@@ -527,7 +685,7 @@ fn sync_cover(conn: &Connection, slug: &str, cover_name: &str) -> Result<()> {
 pub fn delete_album(conn: &Connection, slug: &str) -> Result<()> {
     let affected = conn.execute("DELETE FROM albums WHERE slug = ?1", params![slug])?;
     if affected == 0 {
-        bail!("相册不存在：{slug}");
+        bail!("页面不存在：{slug}");
     }
     gc_blobs(conn)?;
     touch(conn)?;
@@ -563,7 +721,7 @@ pub fn insert_blob(conn: &Connection, image: &ProcessedImage) -> Result<()> {
     Ok(())
 }
 
-/// 导入用：在一个事务里写相册和它的全部照片。
+/// 导入用：在一个事务里写页面和它的全部照片。
 pub fn insert_album_with_photos(
     conn: &mut Connection,
     draft: &AlbumDraft,
@@ -629,7 +787,7 @@ pub fn add_photo(
     let album_id: i64 = conn
         .query_row("SELECT id FROM albums WHERE slug = ?1", params![album_slug], |row| row.get(0))
         .optional()?
-        .with_context(|| format!("相册不存在：{album_slug}"))?;
+        .with_context(|| format!("页面不存在：{album_slug}"))?;
 
     let tx = conn.transaction()?;
     insert_blob(&tx, image)?;
@@ -682,7 +840,7 @@ pub fn delete_photo(conn: &mut Connection, album_slug: &str, filename: &str) -> 
     let album_id: i64 = tx
         .query_row("SELECT id FROM albums WHERE slug = ?1", params![album_slug], |row| row.get(0))
         .optional()?
-        .with_context(|| format!("相册不存在：{album_slug}"))?;
+        .with_context(|| format!("页面不存在：{album_slug}"))?;
     let affected = tx.execute(
         "DELETE FROM photos WHERE album_id = ?1 AND filename = ?2",
         params![album_id, filename],
@@ -1116,5 +1274,57 @@ mod tests {
         let info = db_info(&viewer, &export).unwrap();
         assert_eq!(info.album_count, 1);
         assert_eq!(info.photo_count, 1);
+    }
+
+    #[test]
+    fn font_roundtrip() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("fonts.scrapbook");
+        let conn = create_database(&path).unwrap();
+
+        let font_id = create_font(&conn, "Test Font", "imported").unwrap();
+        let face_id =
+            add_font_face(&conn, font_id, "400", "normal", "", "woff2", &[1, 2, 3]).unwrap();
+
+        let families = list_fonts(&conn).unwrap();
+        assert_eq!(families.len(), 1);
+        assert_eq!(families[0].label, "Test Font");
+        assert_eq!(families[0].faces.len(), 1);
+
+        let (bytes, format) = read_font_face(&conn, face_id).unwrap().unwrap();
+        assert_eq!(bytes, vec![1, 2, 3]);
+        assert_eq!(format, "woff2");
+
+        let mut settings = read_settings(&conn).unwrap();
+        settings.fonts.serif = Some(font_id);
+        write_settings(&conn, &settings).unwrap();
+        assert_eq!(read_settings(&conn).unwrap().fonts.serif, Some(font_id));
+
+        delete_font(&conn, font_id).unwrap();
+        assert!(list_fonts(&conn).unwrap().is_empty());
+        assert!(read_font_face(&conn, face_id).unwrap().is_none());
+
+        assert!(!fonts_seeded(&conn).unwrap());
+        mark_fonts_seeded(&conn).unwrap();
+        assert!(fonts_seeded(&conn).unwrap());
+    }
+
+    #[test]
+    fn migrates_v2_database_with_fonts_tables() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("old.scrapbook");
+        {
+            let conn = create_database(&path).unwrap();
+            conn.execute_batch(
+                "DROP TABLE font_faces; DROP TABLE fonts; PRAGMA user_version = 2;",
+            )
+            .unwrap();
+        }
+        let conn = open_database(&path, DbMode::Studio).unwrap();
+        let version: i64 = conn
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(version, 3);
+        assert!(list_fonts(&conn).unwrap().is_empty());
     }
 }

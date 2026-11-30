@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import type {
   AlbumDetail,
   AlbumSummary,
+  FontFamily,
   HomePhoto,
   ImageSize,
   RecentDatabase,
@@ -30,6 +31,13 @@ export function imageUrl(hash: string, size: ImageSize): string {
   return `${base}/img/${encodeURIComponent(hash)}/${size}`;
 }
 
+export function fontUrl(faceId: number): string {
+  const base = /Windows/i.test(navigator.userAgent)
+    ? 'http://sb.localhost'
+    : 'sb://localhost';
+  return `${base}/font/${faceId}`;
+}
+
 export const api = {
   startup: () => invoke<StartupInfo>('startup_info'),
   openDatabase: (path: string, gift = false) =>
@@ -40,5 +48,6 @@ export const api = {
   albums: () => invoke<AlbumSummary[]>('albums', { includeDrafts: false }),
   album: (slug: string) => invoke<AlbumDetail>('album', { slug, includeDrafts: false }),
   homePhotos: () => invoke<HomePhoto[]>('home_photos'),
+  fonts: () => invoke<FontFamily[]>('fonts'),
   reveal: () => invoke<void>('reveal_database'),
 };

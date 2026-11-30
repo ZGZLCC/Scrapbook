@@ -216,7 +216,7 @@ mod tests {
             format: GIFT_FORMAT,
             id: "abc123".into(),
             title: "礼物".into(),
-            subtitle: "一本相册".into(),
+            subtitle: "一个 Scrapbook".into(),
             created_at: "2026-11-29T00:00:00Z".into(),
         };
         let output = dir.path().join("gift.exe");

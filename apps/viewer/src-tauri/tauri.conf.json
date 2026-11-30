@@ -31,7 +31,8 @@
   "bundle": {
     "active": true,
     "category": "Photography",
-    "shortDescription": "Scrapbook 相册",
+    "resources": ["resources/fonts-LICENSE.md"],
+    "shortDescription": "Scrapbook 阅读器",
     "longDescription": "打开一个 .scrapbook 数据库，翻看照片与文字。",
     "icon": [
       "icons/32x32.png",
@@ -44,7 +45,7 @@
       {
         "ext": ["scrapbook"],
         "name": "Scrapbook Database",
-        "description": "Scrapbook 相册数据库",
+        "description": "Scrapbook 数据库",
         "mimeType": "application/x-scrapbook",
         "role": "Viewer"
       }

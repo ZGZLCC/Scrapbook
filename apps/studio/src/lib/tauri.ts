@@ -3,6 +3,7 @@ import type {
   AlbumDetail,
   AlbumDraft,
   AlbumSummary,
+  FontFamily,
   HomePhoto,
   ImageSize,
   RecentDatabase,
@@ -67,6 +68,21 @@ export function imageUrl(hash: string, size: ImageSize): string {
   return `${base}/img/${encodeURIComponent(hash)}/${size}`;
 }
 
+export function fontUrl(faceId: number): string {
+  const base = /Windows/i.test(navigator.userAgent)
+    ? 'http://sb.localhost'
+    : 'sb://localhost';
+  return `${base}/font/${faceId}`;
+}
+
+export interface FontFaceInput {
+  weight?: string;
+  style?: string;
+  unicodeRange?: string;
+  format: string;
+  data: string;
+}
+
 export const api = {
   startup: () => invoke<StartupInfo>('startup_info'),
   createDatabase: (path: string, overwrite = true) =>
@@ -78,6 +94,15 @@ export const api = {
   albums: () => invoke<AlbumSummary[]>('albums'),
   album: (slug: string) => invoke<AlbumDetail>('album', { slug }),
   homePhotos: () => invoke<HomePhoto[]>('home_photos'),
+  fonts: () => invoke<FontFamily[]>('fonts'),
+  fontsSeeded: () => invoke<boolean>('fonts_seeded'),
+  markFontsSeeded: () => invoke<void>('mark_fonts_seeded'),
+  importFont: (path: string) => invoke<void>('import_font', { path }),
+  createFont: (label: string, source: string) =>
+    invoke<number>('create_font', { label, source }),
+  addFontFaces: (fontId: number, faces: FontFaceInput[]) =>
+    invoke<void>('add_font_faces', { fontId, faces }),
+  deleteFont: (fontId: number) => invoke<void>('delete_font', { fontId }),
   createAlbum: (draft: AlbumDraft) => invoke<void>('create_album', { draft }),
   updateAlbum: (draft: AlbumDraft) => invoke<void>('update_album', { draft }),
   deleteAlbum: (slug: string) => invoke<void>('delete_album', { slug }),

@@ -25,7 +25,8 @@
     onPageChange: (page: number) => void;
   } = $props();
 
-  const hasHero = $derived(settings.hero.enable && homePhotos.length > 0 && page === 1);
+  const hasHero = $derived(settings.hero.enable && homePhotos.length > 0);
+  const showIntro = $derived(hasHero && page === 1);
 
   function explore() {
     document.getElementById('home-wall')?.scrollIntoView({
@@ -54,36 +55,39 @@
 </script>
 
 {#if hasHero}
-  <Hero photos={homePhotos} {settings} {imageUrl} onExplore={explore} />
+  <Hero photos={homePhotos} {settings} {imageUrl} intro={showIntro} onExplore={explore} />
 {/if}
 
-<main class="page-main" class:page-main--hero={hasHero} class:no-aos={!settings.theme.aos}>
+<main class="page-main" class:page-main--hero={showIntro} class:no-aos={!settings.theme.aos}>
   <div class="page-shell">
     <div id="home-wall" class="home-wall">
       {#if albums.length === 0}
         <div class="empty-state">
-          <p>还没有相册。</p>
-          <p>打开 Scrapbook Studio，新建相册、放几张照片，再导出数据库。</p>
+          <p>还没有页面。</p>
+          <p>打开 Scrapbook Studio，新建页面、放几张照片，再导出数据库。</p>
         </div>
       {:else}
-        <div
-          class="wall"
-          use:masonry
-          style={`--cols:${settings.wall.columns};--gap:${settings.wall.gap};--radius:${settings.wall.radius}`}
-        >
-          {#each albums as album, index (album.slug)}
-            <AlbumCard
-              {album}
-              {index}
-              {imageUrl}
-              onOpen={onOpenAlbum}
-              showDate={settings.wall.showDate}
-              showCount={settings.wall.showCount}
-              showDescription={settings.wall.showDescription}
-              lqip={settings.theme.lqip}
-            />
-          {/each}
-        </div>
+        {#key page}
+          <div
+            class="wall"
+            use:masonry
+            style={`--cols:${settings.wall.columns};--gap:${settings.wall.gap};--radius:${settings.wall.radius}`}
+          >
+            {#each albums as album, index (album.slug)}
+              <AlbumCard
+                {album}
+                {index}
+                {imageUrl}
+                onOpen={onOpenAlbum}
+                coverFit={settings.wall.coverFit}
+                showDate={settings.wall.showDate}
+                showCount={settings.wall.showCount}
+                showDescription={settings.wall.showDescription}
+                lqip={settings.theme.lqip}
+              />
+            {/each}
+          </div>
+        {/key}
       {/if}
 
       <Pager

@@ -14,7 +14,7 @@ use tauri::{AppHandle, Manager, State};
 use scrapbook_core::db as core_db;
 use scrapbook_core::images::{process_media, ProcessOptions};
 use scrapbook_core::models::{
-    AlbumDetail, AlbumDraft, AlbumSummary, HomePhoto, Photo, ScrapbookInfo, Settings,
+    AlbumDetail, AlbumDraft, AlbumSummary, FontFamily, HomePhoto, Photo, ScrapbookInfo, Settings,
 };
 
 mod gift_build;
@@ -185,6 +185,176 @@ fn settings(state: State<'_, StudioState>) -> Result<Settings, String> {
 #[tauri::command]
 fn save_settings(settings: Settings, state: State<'_, StudioState>) -> Result<(), String> {
     with_session(&state, |session| {
+        core_db::write_settings(&session.conn, &settings).map_err(to_err)
+    })
+}
+
+// ---------------------------------------------------------------------------
+// 字体
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FontFaceInput {
+    pub weight: Option<String>,
+    pub style: Option<String>,
+    pub unicode_range: Option<String>,
+    pub format: String,
+    /// base64；内置字体从 Studio 前端资源读出来再送进来
+    pub data: String,
+}
+
+fn font_format(extension: &str) -> Option<&'static str> {
+    match extension.to_ascii_lowercase().as_str() {
+        "woff2" => Some("woff2"),
+        "woff" => Some("woff"),
+        "ttf" => Some("ttf"),
+        "otf" => Some("otf"),
+        _ => None,
+    }
+}
+
+#[tauri::command]
+fn fonts(state: State<'_, StudioState>) -> Result<Vec<FontFamily>, String> {
+    with_session(&state, |session| {
+        core_db::list_fonts(&session.conn).map_err(to_err)
+    })
+}
+
+#[tauri::command]
+fn fonts_seeded(state: State<'_, StudioState>) -> Result<bool, String> {
+    with_session(&state, |session| {
+        core_db::fonts_seeded(&session.conn).map_err(to_err)
+    })
+}
+
+#[tauri::command]
+fn mark_fonts_seeded(state: State<'_, StudioState>) -> Result<(), String> {
+    with_session(&state, |session| {
+        core_db::mark_fonts_seeded(&session.conn).map_err(to_err)
+    })
+}
+
+#[tauri::command]
+fn import_font(path: String, state: State<'_, StudioState>) -> Result<(), String> {
+    let path = PathBuf::from(&path);
+    let extension = path
+        .extension()
+        .and_then(|value| value.to_str())
+        .and_then(font_format)
+        .ok_or_else(|| "只支持 .ttf / .otf / .woff / .woff2 字体".to_string())?;
+    let data = fs::read(&path).map_err(|error| format!("读取字体失败：{error}"))?;
+    if data.is_empty() {
+        return Err("字体文件是空的".into());
+    }
+    if data.len() > 40 * 1024 * 1024 {
+        return Err("字体文件太大（最大 40 MB）".into());
+    }
+    let label = path
+        .file_stem()
+        .map(|value| value.to_string_lossy().to_string())
+        .unwrap_or_else(|| "导入字体".into());
+
+    with_session(&state, |session| {
+        let font_id = core_db::create_font(&session.conn, &label, "imported").map_err(to_err)?;
+        match core_db::add_font_face(&session.conn, font_id, "400", "normal", "", extension, &data) {
+            Ok(_) => Ok(()),
+            Err(error) => {
+                let _ = core_db::delete_font(&session.conn, font_id);
+                Err(to_err(error))
+            }
+        }
+    })
+}
+
+fn decode_faces(
+    faces: Vec<FontFaceInput>,
+) -> Result<Vec<(String, String, String, &'static str, Vec<u8>)>, String> {
+    use base64::Engine as _;
+
+    let mut decoded = Vec::with_capacity(faces.len());
+    let mut total = 0usize;
+    for face in faces {
+        let format =
+            font_format(&face.format).ok_or_else(|| format!("未知字体格式：{}", face.format))?;
+        let data = base64::engine::general_purpose::STANDARD
+            .decode(face.data.as_bytes())
+            .map_err(|_| "字体数据解码失败".to_string())?;
+        if data.is_empty() {
+            return Err("字体分片是空的".into());
+        }
+        total += data.len();
+        if total > 32 * 1024 * 1024 {
+            return Err("单批字体太大".into());
+        }
+        decoded.push((
+            face.weight.unwrap_or_else(|| "400".into()),
+            face.style.unwrap_or_else(|| "normal".into()),
+            face.unicode_range.unwrap_or_default(),
+            format,
+            data,
+        ));
+    }
+    Ok(decoded)
+}
+
+#[tauri::command]
+fn create_font(
+    label: String,
+    source: Option<String>,
+    state: State<'_, StudioState>,
+) -> Result<i64, String> {
+    let source = match source.as_deref() {
+        Some("builtin") => "builtin",
+        _ => "imported",
+    };
+    with_session(&state, |session| {
+        core_db::create_font(&session.conn, &label, source).map_err(to_err)
+    })
+}
+
+/// 分片上传：一个中文字体可能有几百个 unicode-range 切片，分批送进 IPC 更稳。
+#[tauri::command]
+fn add_font_faces(
+    font_id: i64,
+    faces: Vec<FontFaceInput>,
+    state: State<'_, StudioState>,
+) -> Result<(), String> {
+    let decoded = decode_faces(faces)?;
+    with_session(&state, |session| {
+        let tx = session.conn.unchecked_transaction().map_err(to_err)?;
+        for (weight, style, unicode_range, format, data) in &decoded {
+            core_db::add_font_face(
+                &tx,
+                font_id,
+                weight,
+                style,
+                unicode_range,
+                format,
+                data,
+            )
+            .map_err(to_err)?;
+        }
+        tx.commit().map_err(to_err)
+    })
+}
+
+#[tauri::command]
+fn delete_font(font_id: i64, state: State<'_, StudioState>) -> Result<(), String> {
+    with_session(&state, |session| {
+        core_db::delete_font(&session.conn, font_id).map_err(to_err)?;
+        // 数据库里立刻清掉引用，避免导出 / 分享时留下指向已删字体的选择。
+        let mut settings = core_db::read_settings(&session.conn).map_err(to_err)?;
+        for slot in [
+            &mut settings.fonts.serif,
+            &mut settings.fonts.display,
+            &mut settings.fonts.sans,
+            &mut settings.fonts.mono,
+        ] {
+            if *slot == Some(font_id) {
+                *slot = None;
+            }
+        }
         core_db::write_settings(&session.conn, &settings).map_err(to_err)
     })
 }
@@ -440,6 +610,9 @@ fn unique_filename(conn: &Connection, slug: &str, original: &str) -> Result<Stri
 
 fn handle_protocol(app: &AppHandle, request: Request<Vec<u8>>) -> Response<Vec<u8>> {
     let path = request.uri().path();
+    if let Some(rest) = path.strip_prefix("/font/") {
+        return handle_font(app, rest);
+    }
     let Some(rest) = path.strip_prefix("/img/") else {
         return not_found();
     };
@@ -467,6 +640,42 @@ fn handle_protocol(app: &AppHandle, request: Request<Vec<u8>>) -> Response<Vec<u
             .body(bytes)
             .unwrap_or_else(|_| not_found()),
         Err(_) => not_found(),
+    }
+}
+
+/// 字体协议：sb://localhost/font/<face_id>。@font-face 跨源加载字体，必须带 CORS 头。
+fn handle_font(app: &AppHandle, rest: &str) -> Response<Vec<u8>> {
+    let Some(face_id) = rest.trim_end_matches('/').parse::<i64>().ok() else {
+        return not_found();
+    };
+    let state = app.state::<StudioState>();
+    let guard = match state.db.lock() {
+        Ok(guard) => guard,
+        Err(_) => return not_found(),
+    };
+    let Some(session) = guard.as_ref() else {
+        return not_found();
+    };
+    match core_db::read_font_face(&session.conn, face_id) {
+        Ok(Some((bytes, format))) => Response::builder()
+            .status(200)
+            .header("Content-Type", font_mime(&format))
+            .header("Access-Control-Allow-Origin", "*")
+            .header("Cross-Origin-Resource-Policy", "cross-origin")
+            .header("Cache-Control", "public, max-age=31536000, immutable")
+            .body(bytes)
+            .unwrap_or_else(|_| not_found()),
+        _ => not_found(),
+    }
+}
+
+fn font_mime(format: &str) -> &'static str {
+    match format {
+        "woff2" => "font/woff2",
+        "woff" => "font/woff",
+        "ttf" => "font/ttf",
+        "otf" => "font/otf",
+        _ => "application/octet-stream",
     }
 }
 
@@ -553,6 +762,13 @@ pub fn run() {
             current_database,
             settings,
             save_settings,
+            fonts,
+            fonts_seeded,
+            mark_fonts_seeded,
+            import_font,
+            create_font,
+            add_font_faces,
+            delete_font,
             albums,
             album,
             home_photos,
@@ -573,4 +789,39 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running Scrapbook Studio");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn decodes_font_face_batches() {
+        let faces = vec![FontFaceInput {
+            weight: Some("700".into()),
+            style: None,
+            unicode_range: Some("U+4E00-9FFF".into()),
+            format: "woff2".into(),
+            data: "QUJD".into(), // "ABC"
+        }];
+        let decoded = decode_faces(faces).unwrap();
+        assert_eq!(decoded.len(), 1);
+        assert_eq!(decoded[0].0, "700");
+        assert_eq!(decoded[0].1, "normal");
+        assert_eq!(decoded[0].2, "U+4E00-9FFF");
+        assert_eq!(decoded[0].3, "woff2");
+        assert_eq!(decoded[0].4, b"ABC");
+    }
+
+    #[test]
+    fn rejects_unknown_font_formats() {
+        let faces = vec![FontFaceInput {
+            weight: None,
+            style: None,
+            unicode_range: None,
+            format: "exe".into(),
+            data: "QUJD".into(),
+        }];
+        assert!(decode_faces(faces).is_err());
+    }
 }

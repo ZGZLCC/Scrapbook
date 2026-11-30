@@ -1,5 +1,15 @@
 /* Scrapbook Studio 的界面样式：侧栏 + 工作区 + 表单 + 照片库 + 预览 */
 
+/* Studio 界面固定使用内置字体；右侧预览会用数据库里的选择覆盖局部变量。 */
+:root {
+  --momo-font-serif: "Noto Serif SC", "Source Han Serif SC", "Songti SC", STSong, SimSun,
+    "Times New Roman", serif;
+  --momo-font-display: "EB Garamond", "Noto Serif SC", "Songti SC", "Times New Roman", serif;
+  --momo-font-sans: "LXGW Bright Medium", "LXGW WenKai", ui-sans-serif, system-ui,
+    -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --momo-font-mono: "JetBrains Mono Variable", "Fira Code", "Cascadia Code", Consolas, monospace;
+}
+
 body {
   background: #f4f4f1;
   overflow: hidden;
@@ -483,7 +493,7 @@ body {
   accent-color: var(--accent-bg);
 }
 
-/* ---------------- 相册列表 ---------------- */
+/* ---------------- 页面列表 ---------------- */
 
 .album-grid {
   display: grid;
@@ -925,6 +935,8 @@ body {
   border-radius: 10px;
   background: #fff;
   box-shadow: 0 4px 18px rgba(40, 35, 25, 0.04);
+  /* 预览里的四个字体变量来自数据库设置，作用在 .preview-paper 上 */
+  font-family: var(--momo-font-serif);
 }
 
 .preview-title h2 {

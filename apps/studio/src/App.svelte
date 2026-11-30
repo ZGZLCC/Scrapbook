@@ -6,13 +6,17 @@
     AlbumDetail,
     AlbumDraft,
     AlbumSummary,
+    FontFamily,
+    FontSelection,
     HomePhoto,
     RecentDatabase,
     ScrapbookInfo,
     Settings,
   } from '@scrapbook/shared';
   import { formatBytes } from '@scrapbook/shared';
-  import { api, imageUrl, isTauri } from './lib/tauri';
+  import { fontFaceCss, fontVars, installFontFaces } from '@scrapbook/ui';
+  import { api, fontUrl, imageUrl, isTauri } from './lib/tauri';
+  import { seedBuiltinFonts, missingBuiltinLabels } from './lib/builtinFonts';
   import Welcome from './components/Welcome.svelte';
   import AlbumsPage from './components/AlbumsPage.svelte';
   import AlbumEditor from './components/AlbumEditor.svelte';
@@ -28,6 +32,7 @@
   let settings = $state<Settings | null>(null);
   let albums = $state<AlbumSummary[]>([]);
   let homePhotos = $state<HomePhoto[]>([]);
+  let fonts = $state<FontFamily[]>([]);
   let detail = $state<AlbumDetail | null>(null);
   let recent = $state<RecentDatabase[]>([]);
   let dirty = $state(false);
@@ -54,6 +59,75 @@
     error = String(cause);
   }
 
+  const previewStyle = $derived(settings ? fontVars(settings.fonts, fonts) : '');
+  let installedFontKey = '';
+
+  /** 已有的选择优先；如果指向已经被删掉的字体，就用这次检测到的默认值补上。 */
+  function mergeFontSelection(
+    existing: FontSelection,
+    fallback: FontSelection,
+    list: FontFamily[],
+  ): FontSelection {
+    const ids = new Set(list.map((font) => font.id));
+    const pick = (id: number | null, alt: number | null) =>
+      id != null && ids.has(id) ? id : alt;
+    return {
+      serif: pick(existing.serif, fallback.serif),
+      display: pick(existing.display, fallback.display),
+      sans: pick(existing.sans, fallback.sans),
+      mono: pick(existing.mono, fallback.mono),
+    };
+  }
+
+  function applyFontFaces(list: FontFamily[]) {
+    const key = `${info?.path ?? ''}|${list.map((font) => `${font.id}:${font.faces.length}`).join(',')}`;
+    if (key === installedFontKey) return;
+    installedFontKey = key;
+    installFontFaces(fontFaceCss(list, fontUrl));
+  }
+
+  async function refreshFonts(): Promise<FontFamily[]> {
+    const list = await api.fonts();
+    fonts = list;
+    applyFontFaces(list);
+    return list;
+  }
+
+  /** 给没有字体的数据库补上 Studio 默认字体，并把四个用途都指过去。 */
+  async function ensureDefaultFonts(): Promise<Settings | null> {
+    if (!settings) return null;
+    try {
+      const selection = await seedBuiltinFonts(fonts, (message) =>
+        showToast(message, 3000),
+      );
+      const nextFonts = await api.fonts();
+      const nextSettings = await api.settings();
+      nextSettings.fonts = mergeFontSelection(nextSettings.fonts, selection, nextFonts);
+      await api.saveSettings(nextSettings);
+      await api.markFontsSeeded();
+      settings = nextSettings;
+      fonts = nextFonts;
+      applyFontFaces(nextFonts);
+      info = (await api.currentDatabase()) ?? info;
+      showToast('默认字体已嵌入数据库');
+      return nextSettings;
+    } catch (cause) {
+      showError(cause);
+      return null;
+    }
+  }
+
+  async function handleFontsChanged() {
+    try {
+      await refreshFonts();
+      // 删除字体时 Rust 会顺手把 settings 里的引用清掉，这里同步回界面。
+      settings = await api.settings();
+      info = (await api.currentDatabase()) ?? info;
+    } catch (cause) {
+      showError(cause);
+    }
+  }
+
   function guardDirty(): boolean {
     if (!dirty) return true;
     const leave = window.confirm('有未保存的修改，确定离开吗？');
@@ -64,17 +138,21 @@
   async function refreshData() {
     if (!info) return;
     try {
-      const [nextInfo, nextSettings, nextAlbums, nextHome, nextDetail] = await Promise.all([
-        api.currentDatabase(),
-        api.settings(),
-        api.albums(),
-        api.homePhotos(),
-        detail ? api.album(detail.album.slug) : Promise.resolve(null),
-      ]);
+      const [nextInfo, nextSettings, nextAlbums, nextHome, nextDetail, nextFonts] =
+        await Promise.all([
+          api.currentDatabase(),
+          api.settings(),
+          api.albums(),
+          api.homePhotos(),
+          detail ? api.album(detail.album.slug) : Promise.resolve(null),
+          api.fonts(),
+        ]);
       if (nextInfo) info = nextInfo;
       settings = nextSettings;
       albums = nextAlbums;
       homePhotos = nextHome;
+      fonts = nextFonts;
+      applyFontFaces(nextFonts);
       if (nextDetail) detail = nextDetail;
     } catch (cause) {
       showError(cause);
@@ -85,16 +163,69 @@
     busy = true;
     error = '';
     try {
-      const nextInfo = await api.openDatabase(path);
-      const [nextSettings, nextAlbums, nextHome] = await Promise.all([
-        api.settings(),
-        api.albums(),
-        api.homePhotos(),
-      ]);
+      let nextInfo = await api.openDatabase(path);
+      installedFontKey = '';
+      const nextSettings = await api.settings();
+      const [nextAlbums, nextHome] = await Promise.all([api.albums(), api.homePhotos()]);
+      let nextFonts = await api.fonts();
+
+      // 新建的库、以及改版前没有字体表的旧库：把 Studio 默认字体写进数据库。
+      // 标记过 fonts_seeded 的库不再自动补，这样用户删除字体后不会被悄悄加回来。
+      const alreadySeeded = await api.fontsSeeded().catch(() => true);
+      if (!alreadySeeded) {
+        let seededNow = true;
+        if (missingBuiltinLabels(nextFonts).length > 0) {
+          showToast('正在把默认字体写进数据库…', 8000);
+          try {
+            const selection = await seedBuiltinFonts(nextFonts, (message) =>
+              showToast(message, 3000),
+            );
+            nextFonts = await api.fonts();
+            nextSettings.fonts = mergeFontSelection(
+              nextSettings.fonts,
+              selection,
+              nextFonts,
+            );
+            await api.saveSettings(nextSettings);
+          } catch (cause) {
+            seededNow = false;
+            showError(cause);
+          }
+        }
+        if (seededNow) {
+          await api.markFontsSeeded();
+          nextFonts = await api.fonts();
+          nextInfo = (await api.currentDatabase()) ?? nextInfo;
+        }
+      }
+
+      // 删过字体但没保存设置时，顺手把无效引用清掉。
+      const validFontIds = new Set(nextFonts.map((font) => font.id));
+      const cleaned = {
+        serif: nextSettings.fonts.serif && validFontIds.has(nextSettings.fonts.serif)
+          ? nextSettings.fonts.serif
+          : null,
+        display: nextSettings.fonts.display && validFontIds.has(nextSettings.fonts.display)
+          ? nextSettings.fonts.display
+          : null,
+        sans: nextSettings.fonts.sans && validFontIds.has(nextSettings.fonts.sans)
+          ? nextSettings.fonts.sans
+          : null,
+        mono: nextSettings.fonts.mono && validFontIds.has(nextSettings.fonts.mono)
+          ? nextSettings.fonts.mono
+          : null,
+      };
+      if (JSON.stringify(cleaned) !== JSON.stringify(nextSettings.fonts)) {
+        nextSettings.fonts = cleaned;
+        await api.saveSettings(nextSettings);
+      }
+
       info = nextInfo;
       settings = nextSettings;
       albums = nextAlbums;
       homePhotos = nextHome;
+      fonts = nextFonts;
+      applyFontFaces(nextFonts);
       detail = null;
       dirty = false;
       view = 'albums';
@@ -190,11 +321,11 @@
     await api.createAlbum(draft);
     await refreshData();
     await openAlbum(input.slug);
-    showToast('相册已创建');
+    showToast('页面已创建');
   }
 
   async function deleteAlbum(slug: string) {
-    if (!window.confirm(`删除相册「${slug}」？照片和正文都会一起删掉。`)) return;
+    if (!window.confirm(`删除页面「${slug}」？照片和正文都会一起删掉。`)) return;
     try {
       await api.deleteAlbum(slug);
       if (detail?.album.slug === slug) {
@@ -202,7 +333,7 @@
         view = 'albums';
       }
       await refreshData();
-      showToast('相册已删除');
+      showToast('页面已删除');
     } catch (cause) {
       showError(cause);
     }
@@ -326,7 +457,7 @@
       <nav class="nav">
         <button class="nav-item" class:is-active={view === 'albums'} type="button" onclick={() => switchView('albums')}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></svg>
-          相册
+          页面
           <span class="nav-count">{albums.length}</span>
         </button>
         <button class="nav-item" class:is-active={view === 'home'} type="button" onclick={() => switchView('home')}>
@@ -357,10 +488,10 @@
       <header class="workspace-head">
         <div class="crumb">
           {#if view === 'albums'}
-            相册
+            页面
             <span class="crumb-count">{albums.length}</span>
           {:else if view === 'editor' && detail}
-            <button class="crumb-link" type="button" onclick={backToAlbums}>相册</button>
+            <button class="crumb-link" type="button" onclick={backToAlbums}>页面</button>
             <span class="crumb-sep">/</span>
             <span>{detail.album.title}</span>
             {#if detail.album.draft}<span class="badge badge--draft">草稿</span>{/if}
@@ -399,6 +530,7 @@
               {detail}
               {settings}
               {imageUrl}
+              {previewStyle}
               onRefresh={refreshData}
               onSaved={handleSaved}
               onDirtyChange={(value: boolean) => (dirty = value)}
@@ -418,10 +550,15 @@
             bind:this={settingsRef}
             {settings}
             {homePhotos}
+            {fonts}
+            canRestoreDefaults={missingBuiltinLabels(fonts).length > 0}
             {imageUrl}
             onSaved={handleSaved}
             onDirtyChange={(value: boolean) => (dirty = value)}
             onError={showError}
+            onToast={showToast}
+            onFontsChanged={handleFontsChanged}
+            onEnsureDefaults={ensureDefaultFonts}
           />
         {/if}
       </div>
