@@ -54,6 +54,13 @@ export interface ThemeSettings {
   aos: boolean;
 }
 
+export interface MusicSettings {
+  /** sequential = 顺序循环；random = 随机；fixed = 固定一首 */
+  mode: 'sequential' | 'random' | 'fixed' | string;
+  /** fixed 模式固定播放的曲目 id */
+  fixedId: number | null;
+}
+
 /** 字体在版式里的四种用途，分别对应一个 CSS 变量。 */
 export type FontRole = 'serif' | 'display' | 'sans' | 'mono';
 
@@ -93,6 +100,7 @@ export interface Settings {
   viewer: ViewerSettings;
   theme: ThemeSettings;
   fonts: FontSelection;
+  music: MusicSettings;
 }
 
 export interface AlbumSummary {
@@ -155,6 +163,16 @@ export interface HomePhoto {
   width: number;
   height: number;
   color: string;
+}
+
+export interface MusicTrack {
+  id: number;
+  filename: string;
+  blobHash: string;
+  mime: string;
+  duration: number | null;
+  /** 数据库里压缩后音频的字节数 */
+  size: number;
 }
 
 export interface ScrapbookInfo {

@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 /// SQLite 头里的 application_id：'SCRA'
 pub const APPLICATION_ID: i64 = 0x5343_5241;
 /// 当前 schema 版本。升级时在 db.rs 里按版本迁移。
-pub const SCHEMA_VERSION: i64 = 3;
+pub const SCHEMA_VERSION: i64 = 4;
 
 // ---------------------------------------------------------------------------
 // 字体
@@ -58,6 +58,7 @@ pub struct Settings {
     pub viewer: ViewerSettings,
     pub theme: ThemeSettings,
     pub fonts: FontSelection,
+    pub music: MusicSettings,
 }
 
 impl Default for Settings {
@@ -72,6 +73,7 @@ impl Default for Settings {
             viewer: ViewerSettings::default(),
             theme: ThemeSettings::default(),
             fonts: FontSelection::default(),
+            music: MusicSettings::default(),
         }
     }
 }
@@ -214,6 +216,25 @@ impl Default for ThemeSettings {
     }
 }
 
+/// 背景音乐：曲目存在 `music` 表里，这里只记播放方式。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct MusicSettings {
+    /// sequential = 顺序循环；random = 随机；fixed = 固定一首
+    pub mode: String,
+    /// fixed 模式固定播放的曲目 id
+    pub fixed_id: Option<i64>,
+}
+
+impl Default for MusicSettings {
+    fn default() -> Self {
+        Self {
+            mode: "random".into(),
+            fixed_id: None,
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------
 // 运行时模型
 // ---------------------------------------------------------------------------
@@ -288,6 +309,19 @@ pub struct HomePhoto {
     pub height: u32,
     pub color: String,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MusicTrack {
+    pub id: i64,
+    pub filename: String,
+    pub blob_hash: String,
+    pub mime: String,
+    pub duration: Option<f64>,
+    /// 数据库里压缩后音频的字节数
+    pub size: i64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ScrapbookInfo {
@@ -428,5 +462,14 @@ mod tests {
         let theme: ThemeSettings = serde_json::from_str(r#"{"lqip":false}"#).unwrap();
         assert!(!theme.lqip);
         assert_eq!(theme.mode, "system");
+    }
+
+    #[test]
+    fn old_settings_json_without_music_defaults_to_random() {
+        let settings: Settings = serde_json::from_str(r#"{"title":"x"}"#).unwrap();
+        assert_eq!(settings.music.mode, "random");
+        assert_eq!(settings.music.fixed_id, None);
+        let json = serde_json::to_string(&Settings::default()).unwrap();
+        assert!(json.contains(r#""music":{"mode":"random","fixedId":null}"#));
     }
 }

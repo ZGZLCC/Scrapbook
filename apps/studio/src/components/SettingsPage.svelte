@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { open as openDialog } from '@tauri-apps/plugin-dialog';
-  import type { FontFamily, HomePhoto, ImageSize, Settings } from '@scrapbook/shared';
+  import type { FontFamily, HomePhoto, ImageSize, MusicTrack, Settings } from '@scrapbook/shared';
   import { formatBytes } from '@scrapbook/shared';
   import { FONT_ROLES, FONT_ROLE_LABELS } from '@scrapbook/ui';
   import { api } from '../lib/tauri';
@@ -10,6 +10,7 @@
     settings,
     homePhotos,
     fonts,
+    music,
     canRestoreDefaults = false,
     imageUrl,
     onSaved,
@@ -18,10 +19,12 @@
     onToast,
     onFontsChanged,
     onEnsureDefaults,
+    onMusicChanged,
   }: {
     settings: Settings;
     homePhotos: HomePhoto[];
     fonts: FontFamily[];
+    music: MusicTrack[];
     canRestoreDefaults?: boolean;
     imageUrl: (hash: string, size: ImageSize) => string;
     onSaved: (message?: string) => Promise<void>;
@@ -30,6 +33,7 @@
     onToast: (message: string, duration?: number) => void;
     onFontsChanged: () => Promise<void>;
     onEnsureDefaults: () => Promise<Settings | null>;
+    onMusicChanged: () => Promise<void>;
   } = $props();
 
   let draft = $state<Settings>(JSON.parse(JSON.stringify(settings)) as Settings);
@@ -37,6 +41,8 @@
   let dirty = $derived(JSON.stringify(draft) !== original);
   let saving = $state(false);
   let importing = $state(false);
+  let addingMusic = $state(false);
+  let musicLabel = $state('');
 
   $effect(() => {
     onDirtyChange(dirty);
@@ -137,6 +143,61 @@
     const baseline = JSON.parse(original);
     baseline.fonts = next.fonts;
     original = JSON.stringify(baseline);
+  }
+
+  function formatDuration(seconds: number | null): string {
+    if (!seconds || !Number.isFinite(seconds)) return '时长未知';
+    const total = Math.round(seconds);
+    return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+  }
+
+  function setFixedMusic(value: string) {
+    draft.music.fixedId = value ? Number(value) : null;
+  }
+
+  async function addMusic() {
+    if (addingMusic) return;
+    const picked = await openDialog({
+      multiple: true,
+      directory: false,
+      filters: [{ name: '音频', extensions: ['mp3', 'm4a', 'aac', 'wav', 'flac', 'ogg', 'opus'] }],
+    });
+    if (!picked) return;
+    const paths = Array.isArray(picked) ? picked : [picked];
+    if (!paths.length) return;
+
+    addingMusic = true;
+    let added = 0;
+    const errors: string[] = [];
+    try {
+      for (let index = 0; index < paths.length; index++) {
+        musicLabel = `处理中 ${index + 1}/${paths.length}`;
+        const result = await api.addMusic([paths[index]]);
+        added += result.added.length;
+        errors.push(...result.errors);
+        if (!draft.music.fixedId && result.added[0]) draft.music.fixedId = result.added[0].id;
+      }
+      if (errors.length) onError(errors.join('\n'));
+      await onMusicChanged();
+      if (added) onToast(`已添加 ${added} 首背景音乐，记得保存设置`);
+    } catch (cause) {
+      onError(cause);
+    } finally {
+      addingMusic = false;
+      musicLabel = '';
+    }
+  }
+
+  async function removeMusic(track: MusicTrack) {
+    if (!window.confirm(`从数据库里删除「${track.filename}」？`)) return;
+    try {
+      await api.deleteMusic(track.id);
+      if (draft.music.fixedId === track.id) draft.music.fixedId = null;
+      await onMusicChanged();
+      onToast('音乐已删除，记得保存设置');
+    } catch (cause) {
+      onError(cause);
+    }
   }
 </script>
 
@@ -378,6 +439,76 @@
         <input type="checkbox" bind:checked={draft.theme.aos} />
         <span>卡片入场动画</span>
       </label>
+    </div>
+  </section>
+
+  <section class="settings-section">
+    <h3>背景音乐</h3>
+    <p class="font-hint">
+      音乐文件存进当前数据库，跟着数据库一起分享；阅读器安装包本身不带音乐。
+      不添加音乐时，阅读器顶栏不会显示音乐按钮；播放时一直循环，直到在阅读器里暂停。
+    </p>
+
+    <div class="settings-grid">
+      <label class="field">
+        <span class="momo-label">播放方式</span>
+        <select
+          class="momo-field"
+          value={draft.music.mode}
+          onchange={(event) => (draft.music.mode = event.currentTarget.value)}
+        >
+          <option value="sequential">顺序播放</option>
+          <option value="random">随机播放（默认）</option>
+          <option value="fixed">固定播放一首</option>
+        </select>
+      </label>
+      <label class="field">
+        <span class="momo-label">固定播放的曲目</span>
+        <select
+          class="momo-field"
+          value={draft.music.fixedId ?? ''}
+          disabled={draft.music.mode !== 'fixed' || music.length === 0}
+          onchange={(event) => setFixedMusic(event.currentTarget.value)}
+        >
+          {#if music.length === 0}
+            <option value="">没有音乐</option>
+          {/if}
+          {#each music as track (track.id)}
+            <option value={track.id}>{track.filename}</option>
+          {/each}
+        </select>
+      </label>
+    </div>
+
+    <div class="font-library">
+      <div class="font-library-head">
+        <span class="momo-label">数据库里的音乐 · {music.length}</span>
+        <div class="font-library-actions">
+          <button class="momo-btn momo-btn--sm" type="button" onclick={addMusic} disabled={addingMusic}>
+            {addingMusic ? musicLabel : '添加音乐…'}
+          </button>
+        </div>
+      </div>
+
+      {#if music.length === 0}
+        <p class="font-empty">还没有背景音乐；不添加时阅读器不显示音乐按钮。</p>
+      {:else}
+        <ul class="font-list">
+          {#each music as track (track.id)}
+            <li class="font-item">
+              <div class="font-item-main">
+                <span class="font-item-name">{track.filename}</span>
+                <span class="font-item-meta">
+                  {formatDuration(track.duration)} · {formatBytes(track.size)}
+                </span>
+              </div>
+              <button class="font-remove" type="button" onclick={() => removeMusic(track)}>
+                删除
+              </button>
+            </li>
+          {/each}
+        </ul>
+      {/if}
     </div>
   </section>
 

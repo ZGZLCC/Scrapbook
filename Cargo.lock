@@ -5307,7 +5307,7 @@ checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 
 [[package]]
 name = "scrapbook-cli"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "chrono",
@@ -5320,7 +5320,7 @@ dependencies = [
 
 [[package]]
 name = "scrapbook-core"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "chrono",
@@ -5340,7 +5340,7 @@ dependencies = [
 
 [[package]]
 name = "scrapbook-studio"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "apple-codesign",
@@ -5362,7 +5362,7 @@ dependencies = [
 
 [[package]]
 name = "scrapbook-viewer"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "image",
  "rusqlite",

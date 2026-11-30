@@ -8,12 +8,14 @@
     AlbumSummary,
     FontFamily,
     HomePhoto,
+    MusicTrack,
     RecentDatabase,
     ScrapbookInfo,
     Settings,
   } from '@scrapbook/shared';
   import { AlbumView, Footer, Header, HomeView, applyRootFonts, pageTransition, resetRootFonts } from '@scrapbook/ui';
   import { api, fontUrl, imageUrl, isTauri } from './lib/tauri';
+  import { nextTrackIndex } from './lib/music';
 
   type Mode = 'loading' | 'welcome' | 'home' | 'album';
 
@@ -31,6 +33,92 @@
   let error = $state('');
   let busy = $state(false);
   let returnScroll = 0;
+
+  // 背景音乐：音频从数据库里取，播放器跨页面常驻，只有用户暂停才停。
+  let tracks = $state<MusicTrack[]>([]);
+  let musicPlaying = $state(false);
+  let musicTitle = $state('');
+  let audio: HTMLAudioElement | null = null;
+  let musicMode = 'random';
+  let musicFixedId: number | null = null;
+  let musicIndex = -1;
+  let wantMusic = false;
+  let autoplayArmed = false;
+
+  function pickIndex(current: number, first: boolean): number {
+    const fixed = tracks.findIndex((track) => track.id === musicFixedId);
+    return nextTrackIndex(tracks.length, musicMode, fixed, current, first);
+  }
+
+  function playTrack(index: number) {
+    if (!audio || index < 0) return;
+    const track = tracks[index];
+    if (!track) {
+      stopMusic();
+      return;
+    }
+    musicIndex = index;
+    musicTitle = track.filename;
+    audio.src = imageUrl(track.blobHash, 'full');
+    void audio
+      .play()
+      .then(() => (musicPlaying = true))
+      .catch(() => armAutoplay());
+  }
+
+  /** 浏览器的自动播放拦截：等用户下一次点击或按键再接着放。 */
+  function armAutoplay() {
+    if (autoplayArmed) return;
+    autoplayArmed = true;
+    const retry = () => {
+      autoplayArmed = false;
+      window.removeEventListener('pointerdown', retry);
+      window.removeEventListener('keydown', retry);
+      if (wantMusic && audio && !musicPlaying) {
+        void audio.play().then(() => (musicPlaying = true)).catch(() => {});
+      }
+    };
+    window.addEventListener('pointerdown', retry, { once: true });
+    window.addEventListener('keydown', retry, { once: true });
+  }
+
+  function startMusic() {
+    if (!tracks.length || !audio) return;
+    wantMusic = true;
+    playTrack(pickIndex(-1, true));
+  }
+
+  function stopMusic() {
+    wantMusic = false;
+    audio?.pause();
+    musicPlaying = false;
+  }
+
+  function setupMusic(nextSettings: Settings, nextTracks: MusicTrack[]) {
+    stopMusic();
+    if (audio) audio.removeAttribute('src');
+    musicPlaying = false;
+    musicIndex = -1;
+    musicTitle = '';
+    tracks = nextTracks;
+    musicMode = nextSettings.music?.mode || 'random';
+    musicFixedId = nextSettings.music?.fixedId ?? null;
+    if (tracks.length > 0) startMusic();
+  }
+
+  function toggleMusic() {
+    if (!audio || !tracks.length) return;
+    if (musicPlaying) {
+      stopMusic();
+      return;
+    }
+    wantMusic = true;
+    if (!audio.getAttribute('src')) {
+      playTrack(pickIndex(-1, true));
+    } else {
+      void audio.play().then(() => (musicPlaying = true)).catch(() => armAutoplay());
+    }
+  }
 
   const orderedAlbums = $derived(
     settings?.wall?.sort === 'oldest' ? [...albums].reverse() : albums,
@@ -66,11 +154,12 @@
     error = '';
     try {
       const nextInfo = await api.openDatabase(path, isGift);
-      const [nextSettings, nextAlbums, nextHome, nextFonts] = await Promise.all([
+      const [nextSettings, nextAlbums, nextHome, nextFonts, nextMusic] = await Promise.all([
         api.settings(),
         api.albums(),
         api.homePhotos(),
         api.fonts(),
+        api.music(),
       ]);
       busy = false;
       await pageTransition('forward', async () => {
@@ -86,6 +175,7 @@
         mode = 'home';
         menuOpen = false;
         gift = isGift;
+        setupMusic(nextSettings, nextMusic);
         if (isGift) {
           recent = [];
         } else {
@@ -196,6 +286,8 @@
     await pageTransition('back', async () => {
       applyTheme('system');
       resetRootFonts();
+      stopMusic();
+      tracks = [];
       info = null;
       settings = null;
       albums = [];
@@ -214,6 +306,17 @@
   onMount(() => {
     let alive = true;
     const unlisteners: Array<() => void> = [];
+
+    audio = new Audio();
+    audio.preload = 'auto';
+    audio.volume = 0.7;
+    audio.addEventListener('play', () => (musicPlaying = true));
+    audio.addEventListener('pause', () => (musicPlaying = false));
+    audio.addEventListener('ended', () => {
+      if (!wantMusic) return;
+      playTrack(pickIndex(musicIndex, false));
+    });
+    audio.addEventListener('error', () => (musicPlaying = false));
 
     applyTheme('system');
     const onSchemeChange = () => {
@@ -277,6 +380,8 @@
 
     return () => {
       alive = false;
+      stopMusic();
+      audio = null;
       darkQuery?.removeEventListener?.('change', onSchemeChange);
       for (const unlisten of unlisteners) unlisten();
     };
@@ -286,6 +391,30 @@
 <div class="site-root">
   {#if mode === 'home' || mode === 'album'}
     <Header {title} {subtitle} onHome={goHome}>
+      {#if tracks.length > 0}
+        <button
+          class="header-btn music-btn"
+          type="button"
+          aria-label={musicPlaying ? '暂停背景音乐' : '播放背景音乐'}
+          aria-pressed={musicPlaying}
+          title={musicPlaying
+            ? `暂停背景音乐${musicTitle ? `：${musicTitle}` : ''}`
+            : `播放背景音乐${musicTitle ? `：${musicTitle}` : ''}`}
+          onclick={toggleMusic}
+        >
+          {#if musicPlaying}
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <path d="M9 5v14M15 5v14" />
+            </svg>
+          {:else}
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 18V5l11-2v13" />
+              <circle cx="6" cy="18" r="3" />
+              <circle cx="17" cy="16" r="3" />
+            </svg>
+          {/if}
+        </button>
+      {/if}
       {#if !gift}
       <div class="db-menu-wrap">
         <button

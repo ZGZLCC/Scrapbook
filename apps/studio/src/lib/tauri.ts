@@ -6,6 +6,7 @@ import type {
   FontFamily,
   HomePhoto,
   ImageSize,
+  MusicTrack,
   RecentDatabase,
   ScrapbookInfo,
   Settings,
@@ -31,6 +32,11 @@ export interface AddPhotosResult {
 
 export interface AddHomePhotosResult {
   added: HomePhoto[];
+  errors: string[];
+}
+
+export interface AddMusicResult {
+  added: MusicTrack[];
   errors: string[];
 }
 
@@ -94,6 +100,9 @@ export const api = {
   albums: () => invoke<AlbumSummary[]>('albums'),
   album: (slug: string) => invoke<AlbumDetail>('album', { slug }),
   homePhotos: () => invoke<HomePhoto[]>('home_photos'),
+  music: () => invoke<MusicTrack[]>('music'),
+  addMusic: (paths: string[]) => invoke<AddMusicResult>('add_music', { paths }),
+  deleteMusic: (id: number) => invoke<void>('delete_music', { id }),
   fonts: () => invoke<FontFamily[]>('fonts'),
   fontsSeeded: () => invoke<boolean>('fonts_seeded'),
   markFontsSeeded: () => invoke<void>('mark_fonts_seeded'),

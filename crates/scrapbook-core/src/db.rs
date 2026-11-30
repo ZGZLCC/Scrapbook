@@ -82,6 +82,18 @@ CREATE INDEX IF NOT EXISTS idx_photos_album ON photos(album_id, sort_order);
 CREATE INDEX IF NOT EXISTS idx_home_sort ON home_photos(sort_order);
 "#;
 
+/// 背景音乐表单独一份，建库和旧库迁移共用。
+const MUSIC_SCHEMA: &str = r#"
+CREATE TABLE IF NOT EXISTS music (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    blob_hash  TEXT NOT NULL UNIQUE REFERENCES blobs(hash),
+    filename   TEXT NOT NULL,
+    sort_order INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_music_sort ON music(sort_order);
+"#;
+
 /// 字体表单独一份，建库和旧库迁移共用。
 const FONTS_SCHEMA: &str = r#"
 CREATE TABLE IF NOT EXISTS fonts (
@@ -147,6 +159,7 @@ pub fn create_database(path: &Path) -> Result<Connection> {
     conn.execute_batch("PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;")?;
     conn.execute_batch(SCHEMA)?;
     conn.execute_batch(FONTS_SCHEMA)?;
+    conn.execute_batch(MUSIC_SCHEMA)?;
     conn.pragma_update(None, "application_id", APPLICATION_ID)?;
     conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
 
@@ -238,6 +251,11 @@ fn migrate(conn: &Connection) -> Result<()> {
         conn.execute_batch(FONTS_SCHEMA)
             .context("创建字体表失败；如果数据库在只读位置，请先用新版 Studio 打开一次")?;
         conn.pragma_update(None, "user_version", 3)?;
+    }
+    if version < 4 {
+        conn.execute_batch(MUSIC_SCHEMA)
+            .context("创建音乐表失败；如果数据库在只读位置，请先用新版 Studio 打开一次")?;
+        conn.pragma_update(None, "user_version", 4)?;
     }
     Ok(())
 }
@@ -418,6 +436,106 @@ fn meta_value(conn: &Connection, key: &str) -> Result<String> {
         .query_row("SELECT value FROM meta WHERE key = ?1", params![key], |row| row.get(0))
         .optional()?
         .unwrap_or_default())
+}
+
+// ---------------------------------------------------------------------------
+// 背景音乐
+// ---------------------------------------------------------------------------
+
+pub fn list_music(conn: &Connection) -> Result<Vec<MusicTrack>> {
+    let mut stmt = conn.prepare(
+        r#"
+        SELECT m.id, m.filename, m.blob_hash, b.mime, b.duration, length(b.full)
+        FROM music m JOIN blobs b ON b.hash = m.blob_hash
+        ORDER BY m.sort_order ASC, m.id ASC
+        "#,
+    )?;
+    let rows = stmt.query_map([], |row| {
+        Ok(MusicTrack {
+            id: row.get(0)?,
+            filename: row.get(1)?,
+            blob_hash: row.get(2)?,
+            mime: row.get(3)?,
+            duration: row.get(4)?,
+            size: row.get(5)?,
+        })
+    })?;
+    rows.collect::<rusqlite::Result<Vec<_>>>().map_err(Into::into)
+}
+
+/// 加一首背景音乐。音频会压缩后存进 `blobs`，同一段音频只存一份。
+pub fn add_music(
+    conn: &mut Connection,
+    filename: &str,
+    image: &ProcessedImage,
+) -> Result<MusicTrack> {
+    if image.kind != "audio" {
+        bail!("背景音乐只支持音频文件");
+    }
+    let tx = conn.transaction()?;
+    insert_blob(&tx, image)?;
+
+    if let Some((id, existing_name)) = tx
+        .query_row(
+            "SELECT id, filename FROM music WHERE blob_hash = ?1",
+            params![image.hash],
+            |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)),
+        )
+        .optional()?
+    {
+        tx.rollback()?;
+        return Ok(MusicTrack {
+            id,
+            filename: existing_name,
+            blob_hash: image.hash.clone(),
+            mime: image.mime.clone(),
+            duration: image.duration,
+            size: image.full.len() as i64,
+        });
+    }
+
+    let sort_order: i64 = tx
+        .query_row(
+            "SELECT COALESCE(MAX(sort_order), -1) + 1 FROM music",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap_or(0);
+    tx.execute(
+        "INSERT INTO music(blob_hash, filename, sort_order) VALUES (?1, ?2, ?3)",
+        params![image.hash, filename, sort_order],
+    )?;
+    let id = tx.last_insert_rowid();
+    tx.commit()?;
+    touch(conn)?;
+
+    Ok(MusicTrack {
+        id,
+        filename: filename.to_string(),
+        blob_hash: image.hash.clone(),
+        mime: image.mime.clone(),
+        duration: image.duration,
+        size: image.full.len() as i64,
+    })
+}
+
+pub fn delete_music(conn: &mut Connection, id: i64) -> Result<()> {
+    let tx = conn.transaction()?;
+    let affected = tx.execute("DELETE FROM music WHERE id = ?1", params![id])?;
+    if affected == 0 {
+        bail!("音乐不存在：{id}");
+    }
+    tx.commit()?;
+
+    // 固定播放的曲目被删掉时清掉引用，阅读器会回退到第一首。
+    let mut settings = read_settings(conn)?;
+    if settings.music.fixed_id == Some(id) {
+        settings.music.fixed_id = None;
+        write_settings(conn, &settings)?;
+    }
+    gc_blobs(conn)?;
+    touch(conn)?;
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------
@@ -905,6 +1023,7 @@ pub fn gc_blobs(conn: &Connection) -> Result<()> {
         DELETE FROM blobs
         WHERE hash NOT IN (SELECT blob_hash FROM photos)
           AND hash NOT IN (SELECT blob_hash FROM home_photos)
+          AND hash NOT IN (SELECT blob_hash FROM music)
           AND hash NOT IN (SELECT cover_hash FROM albums WHERE cover_hash IS NOT NULL)
         "#,
         [],
@@ -1310,13 +1429,52 @@ mod tests {
     }
 
     #[test]
-    fn migrates_v2_database_with_fonts_tables() {
+    fn music_roundtrip_and_gc() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("music.scrapbook");
+        let mut conn = create_database(&path).unwrap();
+        let mut audio = fake_image();
+        audio.hash = "b".repeat(64);
+        audio.kind = "audio".into();
+        audio.mime = "audio/mp4".into();
+        audio.full = vec![7, 8, 9];
+        audio.duration = Some(12.5);
+
+        let track = add_music(&mut conn, "song.mp3", &audio).unwrap();
+        let list = list_music(&conn).unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].filename, "song.mp3");
+        assert_eq!(list[0].size, 3);
+        assert_eq!(list[0].duration, Some(12.5));
+
+        // 同一段音频再添加时不会重复存，也不会多一行。
+        let again = add_music(&mut conn, "copy.mp3", &audio).unwrap();
+        assert_eq!(again.id, track.id);
+        assert_eq!(list_music(&conn).unwrap().len(), 1);
+
+        // GC 不能把音乐的 blob 清掉。
+        gc_blobs(&conn).unwrap();
+        assert!(read_media(&conn, &audio.hash, ImageSize::Full).is_ok());
+
+        let mut settings = read_settings(&conn).unwrap();
+        settings.music.mode = "fixed".into();
+        settings.music.fixed_id = Some(track.id);
+        write_settings(&conn, &settings).unwrap();
+
+        delete_music(&mut conn, track.id).unwrap();
+        assert!(list_music(&conn).unwrap().is_empty());
+        assert_eq!(read_settings(&conn).unwrap().music.fixed_id, None);
+        assert!(read_media(&conn, &audio.hash, ImageSize::Full).is_err());
+    }
+
+    #[test]
+    fn migrates_v2_database_with_fonts_and_music_tables() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("old.scrapbook");
         {
             let conn = create_database(&path).unwrap();
             conn.execute_batch(
-                "DROP TABLE font_faces; DROP TABLE fonts; PRAGMA user_version = 2;",
+                "DROP TABLE font_faces; DROP TABLE fonts; DROP TABLE music; PRAGMA user_version = 2;",
             )
             .unwrap();
         }
@@ -1324,7 +1482,8 @@ mod tests {
         let version: i64 = conn
             .query_row("PRAGMA user_version", [], |row| row.get(0))
             .unwrap();
-        assert_eq!(version, 3);
+        assert_eq!(version, 4);
         assert!(list_fonts(&conn).unwrap().is_empty());
+        assert!(list_music(&conn).unwrap().is_empty());
     }
 }

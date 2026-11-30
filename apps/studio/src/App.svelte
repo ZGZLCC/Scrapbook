@@ -9,6 +9,7 @@
     FontFamily,
     FontSelection,
     HomePhoto,
+    MusicTrack,
     RecentDatabase,
     ScrapbookInfo,
     Settings,
@@ -33,6 +34,7 @@
   let albums = $state<AlbumSummary[]>([]);
   let homePhotos = $state<HomePhoto[]>([]);
   let fonts = $state<FontFamily[]>([]);
+  let music = $state<MusicTrack[]>([]);
   let detail = $state<AlbumDetail | null>(null);
   let recent = $state<RecentDatabase[]>([]);
   let dirty = $state(false);
@@ -138,7 +140,7 @@
   async function refreshData() {
     if (!info) return;
     try {
-      const [nextInfo, nextSettings, nextAlbums, nextHome, nextDetail, nextFonts] =
+      const [nextInfo, nextSettings, nextAlbums, nextHome, nextDetail, nextFonts, nextMusic] =
         await Promise.all([
           api.currentDatabase(),
           api.settings(),
@@ -146,12 +148,14 @@
           api.homePhotos(),
           detail ? api.album(detail.album.slug) : Promise.resolve(null),
           api.fonts(),
+          api.music(),
         ]);
       if (nextInfo) info = nextInfo;
       settings = nextSettings;
       albums = nextAlbums;
       homePhotos = nextHome;
       fonts = nextFonts;
+      music = nextMusic;
       applyFontFaces(nextFonts);
       if (nextDetail) detail = nextDetail;
     } catch (cause) {
@@ -166,7 +170,11 @@
       let nextInfo = await api.openDatabase(path);
       installedFontKey = '';
       const nextSettings = await api.settings();
-      const [nextAlbums, nextHome] = await Promise.all([api.albums(), api.homePhotos()]);
+      const [nextAlbums, nextHome, nextMusic] = await Promise.all([
+        api.albums(),
+        api.homePhotos(),
+        api.music(),
+      ]);
       let nextFonts = await api.fonts();
 
       // 新建的库、以及改版前没有字体表的旧库：把 Studio 默认字体写进数据库。
@@ -225,6 +233,7 @@
       albums = nextAlbums;
       homePhotos = nextHome;
       fonts = nextFonts;
+      music = nextMusic;
       applyFontFaces(nextFonts);
       detail = null;
       dirty = false;
@@ -479,6 +488,7 @@
         </div>
         <button class="momo-btn momo-btn--sm sidebar-btn" type="button" onclick={openExportDialog} disabled={!info}>导出数据库</button>
         <button class="momo-btn momo-btn--sm sidebar-btn" type="button" onclick={openGiftDialog} disabled={!info} title="生成 Windows exe 或 macOS zip 礼品包">制作礼品包</button>
+        <button class="momo-btn momo-btn--sm sidebar-btn" type="button" onclick={createDatabaseDialog}>新建数据库</button>
         <button class="momo-btn momo-btn--sm sidebar-btn" type="button" onclick={openDatabaseDialog}>打开数据库</button>
         <button class="momo-btn momo-btn--sm momo-btn--ghost sidebar-btn" type="button" onclick={revealDatabase} disabled={!info}>在文件夹中显示</button>
       </div>
@@ -551,6 +561,7 @@
             {settings}
             {homePhotos}
             {fonts}
+            {music}
             canRestoreDefaults={missingBuiltinLabels(fonts).length > 0}
             {imageUrl}
             onSaved={handleSaved}
@@ -559,6 +570,9 @@
             onToast={showToast}
             onFontsChanged={handleFontsChanged}
             onEnsureDefaults={ensureDefaultFonts}
+            onMusicChanged={async () => {
+              music = await api.music();
+            }}
           />
         {/if}
       </div>

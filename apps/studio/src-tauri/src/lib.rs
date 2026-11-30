@@ -14,7 +14,8 @@ use tauri::{AppHandle, Manager, State};
 use scrapbook_core::db as core_db;
 use scrapbook_core::images::{process_media, ProcessOptions};
 use scrapbook_core::models::{
-    AlbumDetail, AlbumDraft, AlbumSummary, FontFamily, HomePhoto, Photo, ScrapbookInfo, Settings,
+    AlbumDetail, AlbumDraft, AlbumSummary, FontFamily, HomePhoto, MusicTrack, Photo, ScrapbookInfo,
+    Settings,
 };
 
 mod gift_build;
@@ -56,6 +57,13 @@ pub struct AddPhotosResult {
 #[serde(rename_all = "camelCase")]
 pub struct AddHomePhotosResult {
     pub added: Vec<HomePhoto>,
+    pub errors: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AddMusicResult {
+    pub added: Vec<MusicTrack>,
     pub errors: Vec<String>,
 }
 
@@ -377,6 +385,51 @@ fn album(slug: String, state: State<'_, StudioState>) -> Result<AlbumDetail, Str
 fn home_photos(state: State<'_, StudioState>) -> Result<Vec<HomePhoto>, String> {
     with_session(&state, |session| {
         core_db::list_home_photos(&session.conn).map_err(to_err)
+    })
+}
+
+// ---------------------------------------------------------------------------
+// 背景音乐
+// ---------------------------------------------------------------------------
+
+#[tauri::command]
+fn music(state: State<'_, StudioState>) -> Result<Vec<MusicTrack>, String> {
+    with_session(&state, |session| {
+        core_db::list_music(&session.conn).map_err(to_err)
+    })
+}
+
+#[tauri::command]
+fn add_music(paths: Vec<String>, state: State<'_, StudioState>) -> Result<AddMusicResult, String> {
+    with_session(&state, |session| {
+        let mut added = Vec::new();
+        let mut errors = Vec::new();
+        for path in paths {
+            let path_buf = PathBuf::from(&path);
+            let filename = path_buf
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .to_string();
+            match process_media(&path_buf, &ProcessOptions::default()) {
+                Ok(media) if media.kind == "audio" => {
+                    match core_db::add_music(&mut session.conn, &filename, &media) {
+                        Ok(track) => added.push(track),
+                        Err(error) => errors.push(format!("{filename}: {error:#}")),
+                    }
+                }
+                Ok(_) => errors.push(format!("{filename}: 背景音乐只支持音频文件")),
+                Err(error) => errors.push(format!("{filename}: {error:#}")),
+            }
+        }
+        Ok(AddMusicResult { added, errors })
+    })
+}
+
+#[tauri::command]
+fn delete_music(id: i64, state: State<'_, StudioState>) -> Result<(), String> {
+    with_session(&state, |session| {
+        core_db::delete_music(&mut session.conn, id).map_err(to_err)
     })
 }
 
@@ -772,6 +825,9 @@ pub fn run() {
             albums,
             album,
             home_photos,
+            music,
+            add_music,
+            delete_music,
             create_album,
             update_album,
             delete_album,

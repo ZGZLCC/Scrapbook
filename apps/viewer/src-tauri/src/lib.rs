@@ -11,7 +11,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use scrapbook_core::db as core_db;
 use scrapbook_core::gift;
 use scrapbook_core::models::{
-    AlbumDetail, AlbumSummary, FontFamily, HomePhoto, ScrapbookInfo, Settings,
+    AlbumDetail, AlbumSummary, FontFamily, HomePhoto, MusicTrack, ScrapbookInfo, Settings,
 };
 
 #[derive(Default)]
@@ -249,6 +249,15 @@ fn fonts(state: State<'_, ViewerState>) -> Result<Vec<FontFamily>, String> {
 }
 
 #[tauri::command]
+fn music(state: State<'_, ViewerState>) -> Result<Vec<MusicTrack>, String> {
+    let guard = state.db.lock().map_err(|_| "数据库状态异常".to_string())?;
+    let session = guard
+        .as_ref()
+        .ok_or_else(|| "还没有打开数据库".to_string())?;
+    core_db::list_music(&session.conn).map_err(to_err)
+}
+
+#[tauri::command]
 fn reveal_database(app: AppHandle, state: State<'_, ViewerState>) -> Result<(), String> {
     let path = {
         let guard = state.db.lock().map_err(|_| "数据库状态异常".to_string())?;
@@ -430,6 +439,7 @@ pub fn run() {
             album,
             home_photos,
             fonts,
+            music,
             reveal_database
         ])
         .build(tauri::generate_context!())

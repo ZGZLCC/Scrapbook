@@ -5,6 +5,7 @@ import type {
   FontFamily,
   HomePhoto,
   ImageSize,
+  MusicTrack,
   RecentDatabase,
   ScrapbookInfo,
   Settings,
@@ -49,5 +50,6 @@ export const api = {
   album: (slug: string) => invoke<AlbumDetail>('album', { slug, includeDrafts: false }),
   homePhotos: () => invoke<HomePhoto[]>('home_photos'),
   fonts: () => invoke<FontFamily[]>('fonts'),
+  music: () => invoke<MusicTrack[]>('music'),
   reveal: () => invoke<void>('reveal_database'),
 };

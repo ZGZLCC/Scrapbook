@@ -17,9 +17,9 @@
 | Windows 10 / 11（x64） | `Scrapbook_*_x64-setup.exe` | `Scrapbook.Studio_*_x64-setup.exe` |
 | macOS（Apple Silicon） | `Scrapbook_*_aarch64.dmg` | `Scrapbook.Studio_*_aarch64.dmg` |
 
-- Windows 需要 WebView2；Windows 10 / 11 一般已经自带。
+- Windows 需要 WebView2；Windows 10 / 11 一般已经自带。安装包未做代码签名，SmartScreen 可能提示「已保护你的电脑」，点「更多信息 → 仍要运行」即可。
 - macOS 目前提供 Apple Silicon（M 系列）构建。首次打开如果被 Gatekeeper 拦住，右键 App →「打开」。
-- 覆盖安装前请先完全退出 Scrapbook / Studio；安装器不能替换正在运行的程序。
+- 覆盖安装直接运行新版安装包即可；检测到已安装时不会要求先卸载。如果 Scrapbook / Studio 正在运行，安装器会提示先关闭再继续。
 - GitHub 下载文件名会把空格显示成点；具体版本号以 Release 页面为准。
 
 ## 这是什么
@@ -44,23 +44,26 @@ Scrapbook Studio ──写入──▶ .scrapbook ──读取──▶ Scrapboo
 - **灯箱**：缩放、拖拽、左右键、循环、计数。
 - **主题**：支持跟随系统、亮色、暗色；选择在 Studio 里做，阅读器只读数据库，跟随系统时实时响应系统切换。
 - **字体**：正文 / 标题 / 界面小字 / 代码四类都从数据库读取；没有选择时使用系统字体。
+- **背景音乐**：音乐存在数据库里，和数据库一起分享；在 Studio 里选择顺序 / 随机 / 固定播放（默认随机）。有音乐时顶栏右上角出现播放 / 暂停按钮，播放中循环不断，只有手动暂停才停；没有添加音乐时不显示按钮。
 - **日常**：最近打开、拖拽 `.scrapbook` 进窗口、安装版双击文件关联；界面不显示滚动条，滚轮 / 触控板 / 键盘照常滚动。
 
 ## Scrapbook Studio
 
 - 页面列表、搜索、新建、删除。
+- 侧栏可以随时新建数据库，不必退出 Studio。
 - 页面编辑：标题、日期、描述、封面、草稿、置顶。
 - 正文 Markdown 编辑器 + 工具栏 + 右侧实时预览。
 - 照片库：添加照片 / 视频 / 音频、设为封面、删除、勾选后插入单张或 2·3·4 列照片组；导入时可选择保留原文件。
 - 首页照片：添加、删除、排序；开屏轮播从这里取图。
-- 站点设置：身份、开屏、页面墙（列数 / 间距 / 圆角 / 每页数量 / 排序 / 封面显示 / 分页 / 显示项）、页面（照片间距 / 圆角 / 悬停效果）、图片查看器、观感（主题 / LQIP / 入场动画）、字体。
+- 站点设置：身份、开屏、页面墙（列数 / 间距 / 圆角 / 每页数量 / 排序 / 封面显示 / 分页 / 显示项）、页面（照片间距 / 圆角 / 悬停效果）、图片查看器、观感（主题 / LQIP / 入场动画）、字体、背景音乐。
 - 字体：导入 TTF / OTF / WOFF / WOFF2；四类用途分别选择；也可以删除字体或补全默认字体。
+- 背景音乐：添加 MP3 / M4A / AAC / WAV / FLAC / OGG 等音频（压缩成 AAC 存进数据库）、删除、选择顺序 / 随机 / 固定播放；不添加就不显示音乐按钮。
 - 导出数据库：用 `VACUUM INTO` 生成干净的单文件副本，可选压缩版或包含原文件。
 - **礼品模式**：把阅读器、当前数据库和图标打包成 Windows 单文件 exe 或 macOS zip；图标默认用应用当前图标，也可以导入 JPG / PNG / WebP 自动裁成方形并生成 ICO / ICNS。
 
 ## 数据与隐私
 
-- `.scrapbook` 是普通 SQLite 数据库（`application_id = SCRA`，`user_version = 3`），主要表：`settings`、`albums`（页面）、`photos`、`blobs`、`home_photos`、`fonts`、`font_faces`。
+- `.scrapbook` 是普通 SQLite 数据库（`application_id = SCRA`，`user_version = 4`），主要表：`settings`、`albums`（页面）、`photos`、`blobs`、`home_photos`、`fonts`、`font_faces`、`music`。
 - 图片按 SHA-256 去重，相同照片跨页面只存一份；图片保存 full / thumb / preview 三份 WebP，视频 / 音频也带缩略图和封面，缩略图和 32px 占位图都在数据库里。
 - 阅读器通过 Tauri 自定义协议从数据库直接读图片和字体：Windows 是 `http://sb.localhost/...`，macOS 是 `sb://localhost/...`。
 - 阅读器不联网、不上传、不启动本地服务器。
