@@ -19,6 +19,7 @@
 
 - Windows 需要 WebView2；Windows 10 / 11 一般已经自带。
 - macOS 目前提供 Apple Silicon（M 系列）构建。首次打开如果被 Gatekeeper 拦住，右键 App →「打开」。
+- 覆盖安装前请先完全退出 Scrapbook / Studio；安装器不能替换正在运行的程序。
 - GitHub 下载文件名会把空格显示成点；具体版本号以 Release 页面为准。
 
 ## 这是什么

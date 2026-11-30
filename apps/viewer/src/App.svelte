@@ -56,25 +56,6 @@
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   }
 
-  let scrollRestoreFrame = 0;
-
-  /**
-   * 瞬时滚动。直接 scrollTo({ behavior: 'auto' }) 会跟随 html 的
-   * scroll-behavior: smooth，从页面底一路滚到顶；换页时先临时切成 auto，
-   * 两帧后再还给 CSS（和 Momo 的处理一致）。
-   */
-  function scrollToInstant(top: number) {
-    const root = document.documentElement;
-    root.style.scrollBehavior = 'auto';
-    window.scrollTo(0, top);
-    cancelAnimationFrame(scrollRestoreFrame);
-    scrollRestoreFrame = requestAnimationFrame(() => {
-      scrollRestoreFrame = requestAnimationFrame(() => {
-        root.style.scrollBehavior = '';
-      });
-    });
-  }
-
   function fileName(path: string): string {
     return path.split(/[\\/]/).pop() || path;
   }
@@ -119,7 +100,7 @@
           ].slice(0, 12);
         }
         await tick();
-        scrollToInstant(0);
+        window.scrollTo(0, 0);
       });
     } catch (cause) {
       error = String(cause);
@@ -144,7 +125,7 @@
         detail = nextDetail;
         mode = 'album';
         await tick();
-        scrollToInstant(0);
+        window.scrollTo(0, 0);
       });
     } catch (cause) {
       error = String(cause);
@@ -158,7 +139,7 @@
       mode = 'home';
       detail = null;
       await tick();
-      scrollToInstant(returnScroll);
+      window.scrollTo(0, returnScroll);
     });
   }
 
@@ -169,7 +150,7 @@
         detail = null;
         page = 1;
         await tick();
-        scrollToInstant(0);
+        window.scrollTo(0, 0);
       });
       return;
     }
@@ -187,7 +168,7 @@
     await pageTransition(direction, async () => {
       page = target;
       await tick();
-      scrollToInstant(0);
+      window.scrollTo(0, 0);
     });
   }
 
@@ -226,7 +207,7 @@
       gift = false;
       menuOpen = false;
       await tick();
-      scrollToInstant(0);
+      window.scrollTo(0, 0);
     });
   }
 

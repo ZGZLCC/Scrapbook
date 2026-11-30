@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
   import type { AlbumDetail, ImageSize, Settings } from '@scrapbook/shared';
   import { formatDate } from '@scrapbook/shared';
   import { renderBody } from '../markdown';
@@ -70,9 +69,6 @@
     lightbox?.open(items, nodes.indexOf(target));
   }
 
-  onMount(() => {
-    window.scrollTo({ top: 0, behavior: 'auto' });
-  });
 </script>
 
 <main class="page-main" class:no-aos={!settings.theme.aos}>
