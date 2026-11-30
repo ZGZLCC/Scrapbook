@@ -14,12 +14,12 @@
 
 | 平台 | 阅读器 | 编辑器 |
 | --- | --- | --- |
-| Windows 10 / 11（x64） | `Scrapbook_*_x64-setup.exe` | `Scrapbook Studio_*_x64-setup.exe` |
-| macOS（Apple Silicon） | `Scrapbook_*_aarch64.dmg` | `Scrapbook Studio_*_aarch64.dmg` |
+| Windows 10 / 11（x64） | `Scrapbook_*_x64-setup.exe` | `Scrapbook.Studio_*_x64-setup.exe` |
+| macOS（Apple Silicon） | `Scrapbook_*_aarch64.dmg` | `Scrapbook.Studio_*_aarch64.dmg` |
 
 - Windows 需要 WebView2；Windows 10 / 11 一般已经自带。
 - macOS 目前提供 Apple Silicon（M 系列）构建。首次打开如果被 Gatekeeper 拦住，右键 App →「打开」。
-- 具体文件名里的版本号以 Release 页面为准。
+- GitHub 下载文件名会把空格显示成点；具体版本号以 Release 页面为准。
 
 ## 这是什么
 
