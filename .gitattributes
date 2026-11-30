@@ -7,3 +7,4 @@
 *.webp binary
 *.ico binary
 *.icns binary
+assets/installer/*.nsi text eol=crlf
